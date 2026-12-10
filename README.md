@@ -250,6 +250,10 @@ machen. PostgREST nimmt außerdem nur Anfragen von der App-Seite an (CORS).
   (die Daten liegen im Docker-Volume `mtgvault_mtgvault-data` und bleiben erhalten)
 - **Tailscale-Freigabe neu anlegen**:
   `tailscale serve --bg --https=8443 --set-path /rest/v1 http://127.0.0.1:54321`
+- **Backup**: Windows-Aufgabe „MTG Vault Backup" startet `backup.ps1` täglich um 20:00 Uhr
+  (war der PC aus, wird sie beim nächsten Start nachgeholt). Sicherungen der letzten 30 Tage
+  liegen in `local-db/backups`, das Protokoll in `backups/backup.log`. Wiederherstellen: siehe
+  Kopf von `backup.ps1`. Zusätzlich gibt es weiter das Komplett-Backup in der App
 - **SQL ausführen**: `docker exec -it mtgvault-db-1 psql -U postgres -d mtgvault`.
   Nach neuen Tabellen/Spalten `notify pgrst, 'reload schema';` ausführen
 - **In der App**: Ist die Datenbank nicht erreichbar (PC aus, Docker aus, Tailscale am
