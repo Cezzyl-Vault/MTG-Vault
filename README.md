@@ -1,9 +1,5 @@
 # MTG Vault
 
-## Todo
-
-- [ ] Decks am Handy auch offline bearbeiten, Änderungen später automatisch mit dem PC abgleichen
-
 Magic: The Gathering Sammlungs-Manager.
 
 Hostet auf GitHub Pages, alle App-Logik im Browser. Die Daten liegen in einer Datenbank auf
@@ -156,7 +152,7 @@ MTG-Vault/
     ├── deck-history.js           Versionshistorie: automatische Stände, Unterschiede, Wiederherstellen
     ├── share.js                  Deck teilen: Link erstellen/deaktivieren, Ansicht für Empfänger
     ├── edhrec.js                 EDHREC-Vorschläge für den Commander, Karten ins Deck/Maybeboard
-    ├── offline-cache.js          Offline-Lesemodus: Schnappschuss in IndexedDB, Offline-Client
+    ├── offline-cache.js          Offline-Modus: Schnappschuss + Warteliste in IndexedDB, Abgleich
     ├── price-tracking.js         Wöchentliche Snapshots, aktuelle Preise pro Karte (24-h-Cache)
     ├── stats.js                  Globale Statistik, Marktwert + Top-Listen, Wertverlaufs-Chart
     └── app.js                    Orchestrierung: View-Wechsel, Mobile-Nav, Startup
@@ -269,10 +265,11 @@ machen. PostgREST nimmt außerdem nur Anfragen von der App-Seite an (CORS).
   (Passwort: `POSTGRES_PASSWORD` aus `.env`). Nach neuen Tabellen/Spalten
   `notify pgrst, 'reload schema';` ausführen
 - **In der App**: Ist die Datenbank nicht erreichbar (PC aus, Tailscale am Gerät aus),
-  zeigt die App einen eigenen Bildschirm, prüft alle 15 Sekunden erneut und
-  bietet „📖 Letzten Stand ansehen" an (`checkDbReachable` in `js/db.js`, Bildschirm-Logik
-  in `js/config.js`)
+  startet die App im [Offline-Modus](#als-app-aufs-handy) – Decks bleiben bearbeitbar und
+  werden später abgeglichen. Sie prüft alle 15 Sekunden erneut (`checkDbReachable` in
+  `js/db.js`, Ablauf in `connectAndStart`/`handleDbUnreachable` in `js/config.js`)
 - **Teilen-Links** funktionieren nur auf Geräten im eigenen Tailnet, während der PC läuft
+
 ## Als App aufs Handy
 
 - **Android (Chrome)**: Seite öffnen → Menü ⋮ → „App installieren" bzw. „Zum Startbildschirm hinzufügen"
@@ -287,16 +284,30 @@ einem eigenen Cache (höchstens 800 Bilder, die ältesten fliegen raus). Datenba
 Scryfall-API-Anfragen werden nicht zwischengespeichert. Icons neu erzeugen: Bilder in
 `icons/` ersetzen (gleiche Namen und Größen).
 
-**Offline-Lesemodus** (`js/offline-cache.js`): Nach jedem Laden legt die App gedrosselt
-(höchstens 1× pro Minute) einen Schnappschuss aller Tabellen in IndexedDB ab. Startet die
-App ohne Internet, öffnet sie direkt diesen Stand – Banner „📡 Offline · Stand …", Status
-„Offline". Sammlung, Suche, Filter, Decks, Statistik, Probehand und „Fehlende" funktionieren,
-Knöpfe zum Hinzufügen/Bearbeiten sind ausgeblendet. Technisch ersetzt ein Offline-Client
-`_sb`: Lese-Abfragen beantwortet er aus dem Schnappschuss, Schreibversuche enden mit
-„Offline – nur Lesen möglich". Ist die Datenbank pausiert, bietet der Status-Bildschirm
-„📖 Letzten Stand ansehen" an. Kommt das Netz zurück (oder „↻ Verbinden"), verbindet sich
-die App wieder normal. Kartenbilder erscheinen offline nur, wenn sie vorher schon einmal
-angezeigt wurden.
+**Offline-Modus** (`js/offline-cache.js`): Nach jedem Laden legt die App gedrosselt
+(höchstens 1× pro Minute) einen Schnappschuss aller Tabellen in IndexedDB ab. Ist die
+Datenbank beim Start oder während der Nutzung nicht erreichbar (PC aus, Tailscale aus,
+kein Netz), öffnet die App direkt diesen Stand – Banner „📡 Offline · Stand …", Status
+„Offline". Nur ohne gespeicherten Stand erscheint der Bildschirm „PC nicht erreichbar".
+
+- **Decks bleiben bearbeitbar**: Deck anlegen, umbenennen, löschen, Karten hinzufügen
+  (Eingabefeld, Suche, EDHREC), Anzahl/Kategorie ändern, entfernen, Kategorien. Kartensuche,
+  Bilder und EDHREC kommen weiter aus dem Internet
+- **Sammlung, Wunschliste, Teilen und Verlauf** sind offline gesperrt bzw. ausgeblendet
+- **Technisch**: Ein Offline-Client ersetzt `_sb`. Lese-Abfragen beantwortet er aus dem
+  Schnappschuss. Schreibzugriffe auf `decks`/`deck_cards` ändert er sofort im Schnappschuss
+  (neue Zeilen bekommen schon hier `id` und `created_at`) und legt sie zusätzlich in eine
+  Warteliste (IndexedDB-Store `outbox`). Beides übersteht einen Neustart der App. Das Banner
+  zeigt „N Änderungen warten"
+- **Abgleich** (`syncOutbox`): Alle 15 Sekunden, beim Zurückkehren in die App, wenn das Netz
+  zurückkommt und per „↻ Abgleichen" prüft die App die Verbindung. Ist der PC erreichbar,
+  spielt sie die Warteliste der Reihe nach ein und lädt dann neu. Schon übertragene Zeilen
+  (gleiche `id`) werden nicht doppelt angelegt, Karten für ein inzwischen gelöschtes Deck
+  übersprungen. Jeder andere Fehler stoppt den Abgleich – der Rest bleibt in der Warteliste,
+  ein Banner „⚠ N Änderungen warten · ↻ Abgleichen" bietet einen neuen Versuch an
+- **Konflikte**: einfache Regel – die Änderungen vom Handy werden in ihrer Reihenfolge
+  nachgespielt, die letzte Änderung gewinnt
+- Kartenbilder erscheinen offline nur, wenn sie vorher schon einmal angezeigt wurden
 
 ## Datenbank-Schema
 

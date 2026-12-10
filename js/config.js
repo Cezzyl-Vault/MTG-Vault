@@ -47,27 +47,38 @@ function s(id,disp){document.getElementById(id).style.display=disp;}
 //  DB-STATUS  ·  Verbindung prüfen, Hinweis wenn der PC nicht erreichbar ist
 // ══════════════════════════════════════════════════════════
 //  Die Datenbank läuft auf dem eigenen PC und ist nur über Tailscale
-//  erreichbar. Ist der PC aus oder Tailscale am Gerät nicht aktiv, zeigt die
-//  App einen eigenen Bildschirm und prüft alle 15 Sekunden selbst erneut.
+//  erreichbar. Ist der PC aus oder Tailscale am Gerät nicht aktiv, startet die
+//  App aus dem gespeicherten Stand (offline-cache.js); gibt es keinen, zeigt
+//  sie einen eigenen Bildschirm. Sie prüft alle 15 Sekunden selbst erneut.
 const DB_RETRY_MS=15000;
 let dbRetryTimer=null,dbRetryCfg=null;
 
 // Prüft die Verbindung und startet dann die App
+let connectRunning=false;
 async function connectAndStart(cfg){
-  if(!await checkDbReachable(cfg)){
-    // Schon im Offline-Lesemodus → still weiter prüfen, App bleibt sichtbar
-    if(typeof offlineMode!=='undefined'&&offlineMode){scheduleSilentRetry(cfg);return;}
-    // Gerät ohne Netz und ein gespeicherter Stand da → direkt nur lesen
-    if(navigator.onLine===false&&typeof startOfflineMode==='function'&&await startOfflineMode()){
-      scheduleSilentRetry(cfg);return;
-    }
-    showDbPaused(cfg);return;
+  if(connectRunning)return;   // z.B. Timer und Rückkehr in die App gleichzeitig
+  connectRunning=true;
+  try{
+    if(!await checkDbReachable(cfg)){await handleDbUnreachable(cfg);return;}
+    stopDbRetry();
+    if(typeof exitOfflineMode==='function')exitOfflineMode();
+    // Offline gemachte Deck-Änderungen zuerst übertragen, dann frisch laden
+    if(typeof syncOutboxWithFeedback==='function')await syncOutboxWithFeedback();
+    // Läuft die App schon (Rückkehr aus dem Offline-Modus), nur neu laden
+    if(currentUser&&document.getElementById('appScreen').style.display==='block'){loadAll();return;}
+    showApp(localUser());
+  }finally{
+    connectRunning=false;
   }
-  stopDbRetry();
-  if(typeof exitOfflineMode==='function')exitOfflineMode();
-  // Läuft die App schon (Rückkehr aus dem Offline-Modus), nur neu laden
-  if(currentUser&&document.getElementById('appScreen').style.display==='block'){loadAll();return;}
-  showApp(localUser());
+}
+
+// Datenbank nicht erreichbar: mit gespeichertem Stand direkt in den
+// Offline-Modus (Decks bleiben bearbeitbar), sonst Status-Bildschirm.
+// In beiden Fällen alle 15 Sekunden still weiter prüfen.
+async function handleDbUnreachable(cfg){
+  if(typeof offlineMode!=='undefined'&&offlineMode){scheduleSilentRetry(cfg);return;}
+  if(typeof startOfflineMode==='function'&&await startOfflineMode()){scheduleSilentRetry(cfg);return;}
+  showDbPaused(cfg);
 }
 
 function showDbPaused(cfg){

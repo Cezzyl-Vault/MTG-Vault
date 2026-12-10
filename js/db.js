@@ -58,14 +58,14 @@ async function loadAll(){
   ]);
   if(e1||e2){
     setSyncing('error');
-    // Datenbank pausiert? → Status-Bildschirm statt leerer Sammlung
+    // PC nicht erreichbar? → Offline-Modus bzw. Status-Bildschirm statt leerer Sammlung
     const cfg=loadCfg();
-    if(cfg&&!await checkDbReachable(cfg)){showDbPaused(cfg);return;}
+    if(cfg&&!await checkDbReachable(cfg)){handleDbUnreachable(cfg);return;}
     toastError('Konnte Daten nicht laden. Internet-Verbindung prüfen.');return;
   }
   allCards=cards||[];allDecks=decks||[];
   setSyncing('ok');renderAll();
-  // Offline-Lesemodus (offline-cache.js): nur Preise aus dem Cache, nichts schreiben
+  // Offline-Modus (offline-cache.js): nur Preise aus dem Cache, keine Hintergrund-Schreibvorgänge
   if(typeof offlineMode!=='undefined'&&offlineMode){
     setSyncing('ok');
     if(typeof refreshLivePricesInBackground==='function')refreshLivePricesInBackground();

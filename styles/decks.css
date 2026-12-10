@@ -738,7 +738,8 @@ body.offline .dh-restore{display:none !important;}
   .sh-cmd .sh-tile{width:min(220px,44vw);}
   .sh-grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:0.4rem;}
 }
-body.offline button[onclick^="openShareModal"],body.offline .edh-act{display:none !important;}
+/* Offline: Teilen braucht die Datenbank, der Verlauf wird erst nach dem Abgleich erfasst */
+body.offline button[onclick^="openShareModal"],body.offline button[onclick^="openDeckHistory"]{display:none !important;}
 
 /* ── EDHREC-VORSCHLÄGE (js/edhrec.js) ── */
 .edh-modal{max-width:1000px;}
