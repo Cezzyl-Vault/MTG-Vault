@@ -2,7 +2,9 @@
 //  TEILEN  ·  Deck per Link zeigen – ohne Konto
 // ══════════════════════════════════════════════════════════
 //
-//  Im Deck: „⋯ Mehr → 🔗 Teilen" erzeugt einen zufälligen Schlüssel
+//  Im Deck: „⋯ Mehr → 🔗 Teilen". Unten im Fenster: „📋 Als Liste teilen" –
+//  die Deckliste als Text (Android-Teilen-Menü bzw. Zwischenablage), geht
+//  auch offline. Oben (nur online) erzeugt „Link erstellen" einen zufälligen Schlüssel
 //  (decks.share_token, supabase/deck_share.sql). Der Link …/?deck=<token>
 //  zeigt immer den aktuellen Stand des Decks.
 //
@@ -56,18 +58,26 @@ function openShareModal(){
 
 function renderShareBody(deck,errorHtml){
   const body=document.getElementById('shareBody');
-  if(errorHtml){body.innerHTML=errorHtml;return;}
+  body.innerHTML=shareLinkHtml(deck,errorHtml)+shareListHtml();
+}
+
+// Oberer Teil: Teilen-Link (braucht die Datenbank auf dem PC)
+function shareLinkHtml(deck,errorHtml){
+  if(errorHtml)return errorHtml;
+  if(typeof offlineMode!=='undefined'&&offlineMode){
+    return`<p class="sh-text sh-tailnet">📡 Offline: Ein Teilen-Link braucht die Verbindung zu deinem PC.
+      Sobald er wieder erreichbar ist, kannst du hier einen Link erstellen. Die Liste unten geht auch jetzt.</p>`;
+  }
   if(!deck.share_token){
-    body.innerHTML=`
+    return`
       <p class="sh-text">Erstelle einen Link, mit dem man dieses Deck ansehen kann – <b>ohne Konto</b>.
         Der Link zeigt immer den aktuellen Stand: Karten mit Bildern, Kategorien, Manakurve und Marktwert.
         Kaufpreise und deine Sammlung sind nicht zu sehen, ändern kann niemand etwas.</p>
       <p class="sh-text sh-tailnet">🔒 Die Datenbank liegt auf deinem PC: Der Link funktioniert nur auf Geräten in deinem Tailscale-Netz, während der PC läuft.</p>
       <button class="btn btn-primary sh-create" onclick="createShareLink(this)">🔗 Link erstellen</button>`;
-    return;
   }
   const url=shareUrlFor(deck.share_token);
-  body.innerHTML=`
+  return`
     <p class="sh-text">Mit diesem Link sieht man das Deck – ohne Konto, immer im aktuellen Stand, nur lesen.</p>
     <p class="sh-text sh-tailnet">🔒 Funktioniert nur auf Geräten in deinem Tailscale-Netz, während der PC läuft.</p>
     <input class="sh-url" id="shareUrl" readonly value="${esc(url)}" onclick="this.select()">
@@ -80,6 +90,49 @@ function renderShareBody(deck,errorHtml){
       <button class="back-btn sh-disable" onclick="disableShareLink()">Link deaktivieren</button>
       <span>Danach funktioniert der Link nicht mehr. Ein neuer Link ist jederzeit möglich.</span>
     </div>`;
+}
+
+// Unterer Teil: Deckliste als Text (z.B. für WhatsApp) – geht immer, auch offline
+function shareListHtml(){
+  return`
+    <div class="sh-list">
+      <h4 class="sh-h">📋 Als Liste teilen</h4>
+      <p class="sh-text">Die Deckliste als Text – zum Einfügen in WhatsApp, Signal oder bei Moxfield. Funktioniert auch offline.</p>
+      <div class="sh-actions">
+        <select id="shareListFmt" class="sh-fmt" aria-label="Format der Liste">
+          <option value="categories">Mit Kategorien</option>
+          <option value="plain">Einfach (Moxfield, Archidekt …)</option>
+        </select>
+        ${navigator.share
+          ?`<button class="btn btn-primary" onclick="shareDeckListText()">↗ Liste teilen…</button>
+            <button class="back-btn" onclick="copyDeckListText()">⧉ Kopieren</button>`
+          :`<button class="btn btn-primary" onclick="copyDeckListText()">⧉ Liste kopieren</button>`}
+      </div>
+    </div>`;
+}
+
+// Text der Liste: Kopfzeile mit Name, Format und Kartenzahl, dann die Karten
+function shareListText(){
+  const deck=allDecks.find(d=>d.id===activeDeckId);
+  if(!deck)return'';
+  const fmt=(document.getElementById('shareListFmt')||{}).value||'categories';
+  const main=(currentDeckCards||[]).filter(dc=>!isMaybeCat((dc.category||'').trim()));
+  const count=main.reduce((n,dc)=>n+(dc.quantity||1),0);
+  const head=(deck.name||'Deck')+(deck.format?' ('+deck.format+')':'')+' · '+count+' Karten';
+  return head+'\n\n'+deckListText(deck,currentDeckCards||[],fmt,false);
+}
+async function shareDeckListText(){
+  const text=shareListText();
+  if(!text)return;
+  const deck=allDecks.find(d=>d.id===activeDeckId);
+  try{await navigator.share({title:(deck&&deck.name)||'Deckliste',text});}
+  catch(e){if(e&&e.name!=='AbortError')copyDeckListText();}
+}
+async function copyDeckListText(){
+  const text=shareListText();
+  if(!text)return;
+  try{await navigator.clipboard.writeText(text);toastSuccess('Deckliste kopiert');}
+  catch(e){toastError('Kopieren nicht möglich.');}
 }
 
 function shareColumnMissing(error){
