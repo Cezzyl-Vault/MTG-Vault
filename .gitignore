@@ -1,0 +1,8 @@
+# Lokale Datenbank: Geheimnisse und Exporte nie ins Repo
+local-db/.env
+local-db/anon-key.txt
+local-db/*.csv
+local-db/*.json
+local-db/backups/
+local-db/*.sql.dump
+local-db/supabase-dump.sql

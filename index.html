@@ -37,31 +37,9 @@
     <div class="auth-tagline" id="dbStatusTitle">Verbinde mit der Datenbank…</div>
     <div class="db-status-details" id="dbStatusDetails">
       <p class="db-status-text" id="dbStatusText"></p>
-      <a class="auth-btn db-status-btn" id="dbActivateBtn" href="https://supabase.com/dashboard" target="_blank" rel="noopener">Datenbank aktivieren</a>
       <button class="db-status-retry" id="dbRetryBtn" onclick="retryDbCheck()">Jetzt erneut prüfen</button>
       <button class="db-status-retry" id="dbOfflineBtn" style="display:none" onclick="openOfflineFromStatus()">📖 Letzten Stand ansehen (nur lesen)</button>
       <div class="db-status-hint" id="dbStatusHint"></div>
-    </div>
-  </div>
-</div>
-
-<!-- ══ AUTH ══ -->
-<div id="authScreen">
-  <div class="auth-box">
-    <div class="auth-emblem">🏛️</div>
-    <div class="brand-logo">MTG Vault</div>
-    <div class="auth-tagline">Deine Sammlung. Jedes Gerät.</div>
-    <div class="auth-tabs">
-      <button class="auth-tab active" id="tabLogin" onclick="switchAuthTab('login')">Anmelden</button>
-      <button class="auth-tab" id="tabSignup" onclick="switchAuthTab('signup')">Registrieren</button>
-    </div>
-    <div class="auth-form">
-      <input class="auth-input" type="email" id="authEmail" placeholder="E-Mail Adresse">
-      <input class="auth-input" type="password" id="authPassword" placeholder="Passwort">
-      <div class="auth-error" id="authError"></div>
-      <button class="auth-btn" id="authSubmit" onclick="submitAuth()">Anmelden</button>
-      <div class="auth-divider"><span>oder ohne Passwort</span></div>
-      <button class="auth-link-btn" id="authMagicLink" type="button" onclick="sendMagicLink()">✉ Anmeldelink per E-Mail schicken</button>
     </div>
   </div>
 </div>
@@ -84,7 +62,6 @@
         <label class="import-btn" for="fileInput">⬆ CSV</label>
         <input type="file" id="fileInput" accept=".csv">
         <button class="user-menu-btn settings-btn" onclick="openSettingsModal()" title="Einstellungen">⚙</button>
-        <button class="user-menu-btn signout-btn" onclick="signOut()">Abmelden</button>
         <button class="hamburger" id="hamburger" onclick="toggleMobileNav()">
           <span></span><span></span><span></span>
         </button>
@@ -100,7 +77,6 @@
     <hr class="mobile-nav-divider">
     <label class="mobile-import-btn" for="fileInput" onclick="closeMobileNav()">⬆ CSV Importieren</label>
     <button class="mobile-import-btn" onclick="closeMobileNav();openSettingsModal()" style="text-align:left">⚙ Einstellungen</button>
-    <button class="mobile-signout" onclick="signOut()">Abmelden</button>
   </nav>
 
   <!-- Bottom-Navigation: NUR auf Mobile sichtbar (per CSS).
@@ -483,7 +459,6 @@
 <script src="js/offline-cache.js?v=185" defer></script>
 <script src="js/scryfall.js?v=185" defer></script>
 <script src="js/config.js?v=185" defer></script>
-<script src="js/auth.js?v=185" defer></script>
 <script src="js/csv-import.js?v=185" defer></script>
 <script src="js/add-card.js?v=185" defer></script>
 <script src="js/collection.js?v=185" defer></script>

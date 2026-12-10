@@ -59,22 +59,25 @@ document.querySelectorAll('.modal-overlay').forEach(overlay=>{
 //  STARTUP  ·  Wird beim Laden der Seite automatisch ausgeführt
 // ══════════════════════════════════════════════════════════
 //  Logik:
-//   - keine Supabase-Config in defaults.js → Hinweis auf dem Status-Screen
-//   - Datenbank nicht erreichbar (pausiert/offline) → DB-Status-Screen
-//   - Config vorhanden, aktive Session → direkt in App
-//   - Config vorhanden, keine Session → Login-Screen
+//   - keine Datenbank-Config in defaults.js → Hinweis auf dem Status-Screen
+//   - Datenbank nicht erreichbar (PC aus / Tailscale aus / offline) → DB-Status-Screen
+//   - Datenbank erreichbar → direkt in die App (kein Login, ein Nutzer)
 (async()=>{
   // Service Worker für die Handy-App (sw.js) — Fehler sind egal, die Seite
   // funktioniert auch ohne (z.B. bei file:// oder in privaten Fenstern)
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
-  // Sets-Liste im Hintergrund laden (blockiert nicht den Login-Flow)
+  // Sets-Liste im Hintergrund laden (blockiert den Start nicht)
   loadSets();
 
   const cfg=loadCfg();
   if(!cfg){showConfigMissing();return;}
-  _sb=window.supabase.createClient(cfg.url,cfg.key);
-  // Geteiltes Deck (?deck=<token>) → nur ansehen, ohne Login (share.js)
+  // Kein Login: supabase-js soll keine Sitzung speichern oder erneuern,
+  // jede Anfrage geht mit dem festen Schlüssel aus defaults.js
+  _sb=window.supabase.createClient(cfg.url,cfg.key,{
+    auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}
+  });
+  // Geteiltes Deck (?deck=<token>) → nur ansehen (share.js)
   const shareToken=typeof sharedDeckTokenFromUrl==='function'?sharedDeckTokenFromUrl():null;
   if(shareToken){await renderSharedDeck(shareToken);return;}
   await connectAndStart(cfg);

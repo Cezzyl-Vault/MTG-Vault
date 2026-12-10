@@ -688,6 +688,7 @@ body.offline .dh-restore{display:none !important;}
 /* ── TEILEN (js/share.js) ── */
 .sh-modal{max-width:560px;}
 .sh-text{color:var(--text2);font-size:0.95rem;line-height:1.5;margin:0 0 0.9rem;}
+.sh-tailnet{font-size:0.85rem;color:var(--gold);}
 .sh-url{width:100%;box-sizing:border-box;background:var(--surface2);border:1px solid var(--border);border-radius:8px;
   color:var(--text);font-size:0.85rem;padding:0.6rem 0.7rem;margin-bottom:0.7rem;font-family:monospace;}
 .sh-actions{display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;}

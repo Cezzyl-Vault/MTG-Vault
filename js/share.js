@@ -59,15 +59,17 @@ function renderShareBody(deck,errorHtml){
   if(errorHtml){body.innerHTML=errorHtml;return;}
   if(!deck.share_token){
     body.innerHTML=`
-      <p class="sh-text">Erstelle einen Link, mit dem jeder dieses Deck ansehen kann – <b>ohne Konto</b>.
+      <p class="sh-text">Erstelle einen Link, mit dem man dieses Deck ansehen kann – <b>ohne Konto</b>.
         Der Link zeigt immer den aktuellen Stand: Karten mit Bildern, Kategorien, Manakurve und Marktwert.
         Kaufpreise und deine Sammlung sind nicht zu sehen, ändern kann niemand etwas.</p>
+      <p class="sh-text sh-tailnet">🔒 Die Datenbank liegt auf deinem PC: Der Link funktioniert nur auf Geräten in deinem Tailscale-Netz, während der PC läuft.</p>
       <button class="btn btn-primary sh-create" onclick="createShareLink(this)">🔗 Link erstellen</button>`;
     return;
   }
   const url=shareUrlFor(deck.share_token);
   body.innerHTML=`
-    <p class="sh-text">Jeder mit diesem Link sieht das Deck – ohne Konto, immer im aktuellen Stand, nur lesen.</p>
+    <p class="sh-text">Mit diesem Link sieht man das Deck – ohne Konto, immer im aktuellen Stand, nur lesen.</p>
+    <p class="sh-text sh-tailnet">🔒 Funktioniert nur auf Geräten in deinem Tailscale-Netz, während der PC läuft.</p>
     <input class="sh-url" id="shareUrl" readonly value="${esc(url)}" onclick="this.select()">
     <div class="sh-actions">
       <button class="btn btn-primary" onclick="copyShareLink()">⧉ Kopieren</button>
@@ -85,7 +87,7 @@ function shareColumnMissing(error){
 }
 function shareSqlHint(){
   return`<div class="dxm-empty">Teilen ist noch nicht eingerichtet.<br>
-    Bitte einmalig <b>supabase/deck_share.sql</b> im Supabase-SQL-Editor ausführen.</div>`;
+    Bitte einmalig <b>supabase/deck_share.sql</b> in der Datenbank ausführen.</div>`;
 }
 
 async function createShareLink(btn){
@@ -143,7 +145,7 @@ let sharedDeck=null;   // {name, format, description, category_order, cards}
 
 async function renderSharedDeck(token){
   document.body.classList.add('shared-view');
-  ['dbStatusScreen','authScreen','appScreen'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display='none';});
+  ['dbStatusScreen','appScreen'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display='none';});
   let screen=document.getElementById('sharedScreen');
   if(!screen){
     screen=document.createElement('div');

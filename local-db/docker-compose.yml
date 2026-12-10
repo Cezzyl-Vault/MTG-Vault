@@ -1,0 +1,58 @@
+# ══════════════════════════════════════════════════════════
+#  MTG Vault · Datenbank auf dem eigenen PC
+# ══════════════════════════════════════════════════════════
+#  Zwei Container:
+#    db    – Postgres (die Daten, im Docker-Volume „mtgvault-data")
+#    rest  – PostgREST: dieselbe Schnittstelle, die Supabase unter /rest/v1
+#            anbietet; die App spricht unverändert mit supabase-js.
+#  Beide nur auf 127.0.0.1 erreichbar. Von außen (Handy) geht es
+#  ausschließlich über Tailscale (tailscale serve, Port 8443, nur Tailnet).
+#  Passwörter/Schlüssel stehen in .env (erzeugt von setup.ps1, nie im Repo).
+#
+#  Starten:  docker compose up -d      (im Ordner local-db)
+#  Stoppen:  docker compose down       (Daten bleiben im Volume)
+
+name: mtgvault
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mtgvault
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      AUTHENTICATOR_PASSWORD: ${AUTHENTICATOR_PASSWORD}
+      TZ: Europe/Berlin
+    volumes:
+      - mtgvault-data:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:54322:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mtgvault"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  rest:
+    image: postgrest/postgrest:v12.2.12
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${AUTHENTICATOR_PASSWORD}@db:5432/mtgvault
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      # Wie Supabase: höchstens 1000 Zeilen pro Anfrage (fetchAllRows lädt seitenweise)
+      PGRST_DB_MAX_ROWS: "1000"
+      # Nur die App selbst (GitHub Pages) und der lokale Testserver dürfen zugreifen
+      PGRST_SERVER_CORS_ALLOWED_ORIGINS: "https://cezzyl-vault.github.io,http://localhost:8000"
+      PGRST_OPENAPI_MODE: disabled
+    ports:
+      - "127.0.0.1:54321:3000"
+
+volumes:
+  mtgvault-data:

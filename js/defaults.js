@@ -2,18 +2,23 @@
 //  DEFAULTS  ·  Festkodierte Standard-Konfiguration
 // ══════════════════════════════════════════════════════════
 //
-//  Hier liegen die Supabase-Verbindungsdaten. Die App liest sie
-//  ausschließlich von hier (js/config.js → loadCfg).
+//  Die Datenbank läuft auf dem eigenen PC (Docker, Ordner local-db) und ist
+//  per Tailscale nur für die eigenen Geräte erreichbar:
+//    PC  → Postgres + PostgREST (dieselbe Schnittstelle wie bei Supabase)
+//    tailscale serve → https://<pc>.<tailnet>.ts.net:8443/rest/v1
+//  Die App liest die Werte ausschließlich von hier (js/config.js → loadCfg).
 //
 //  Sicherheitseinordnung:
-//    - Die URL und der Anon-Public-Key SIND dafür gedacht, im
-//      Browser-Code zu landen. Sie alleine erlauben kein Daten-
-//      Zugriff — Row Level Security in der Datenbank verlangt
-//      eine echte Login-Session.
-//    - Der Login mit E-Mail und Passwort bleibt bestehen.
+//    - Es gibt keinen Login mehr, die App nutzt nur eine Person.
+//      Die Sicherheitsgrenze ist das Tailnet: Wer nicht in deinem
+//      Tailscale-Netz ist, erreicht die Adresse gar nicht.
+//    - Der Schlüssel ist ein mit dem JWT-Secret aus local-db/.env signierter
+//      Ausweis für die Rolle "anon". Neu erzeugen: local-db/setup.ps1.
+//    - Die Adresse NIE per Tailscale Funnel öffentlich freigeben.
 //
-//  Falls du das Projekt mal wechselst, einfach hier neue Werte
-//  eintragen. Die Keep-Alive-Action liest dieselben Werte.
+//  DEFAULT_USER_ID: feste Nutzer-ID, mit der alle Zeilen gespeichert sind
+//  (übernommen aus der früheren Supabase-Datenbank).
 
-const DEFAULT_SUPABASE_URL = 'https://xzzkmbplkwhwsjrlprnq.supabase.co';
-const DEFAULT_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh6emttYnBsa3dod3Nqcmxwcm5xIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzczMTg1NjYsImV4cCI6MjA5Mjg5NDU2Nn0.mTTpE0vC1m4wYdTgZOFX6rkB_O4VCdcn0t-VLe86mTI';
+const DEFAULT_SUPABASE_URL = 'https://cezzyl-pc.tail93b418.ts.net:8443';
+const DEFAULT_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6Im10Z3ZhdWx0LWxvY2FsIn0.-ZpltZ0MKLWX4jUpZHrgZRG3VwroDK-U9ZRBPw8G0GI';
+const DEFAULT_USER_ID = 'be6bebf7-1369-4201-af22-0827d2e6e7bb';

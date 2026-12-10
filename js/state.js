@@ -18,9 +18,6 @@ let viewMode = 'grid';
 // IDs für gerade bearbeitete Karte / bearbeitetes Deck / offenes Deck
 let editingCardId = null, editingDeckId = null, activeDeckId = null;
 
-// Auth-Modus: 'login' oder 'signup'
-let authMode = 'login';
-
 // deckViewMode: 'cards' (Bilder-Grid) oder 'list' (klassische Listen-Zeilen)
 // deckEditMode: zeigt Checkboxen, Lösch-Buttons pro Karte, Multi-Select-Aktionen
 // deckEditSelected: Set der dc-IDs, die im Edit-Modus markiert sind

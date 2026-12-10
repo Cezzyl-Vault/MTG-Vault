@@ -8,7 +8,8 @@ function loadCfg(){
   // Früher konnte ein Setup-Bildschirm eine Config im LocalStorage ablegen,
   // die defaults.js überdeckt hat — Altlast einmalig wegräumen.
   try{localStorage.removeItem(CFG_KEY);}catch(e){/* ignorieren */}
-  if(typeof DEFAULT_SUPABASE_URL!=='undefined'&&DEFAULT_SUPABASE_URL&&DEFAULT_SUPABASE_KEY){
+  if(typeof DEFAULT_SUPABASE_URL!=='undefined'&&DEFAULT_SUPABASE_URL&&DEFAULT_SUPABASE_KEY
+     &&typeof DEFAULT_USER_ID!=='undefined'&&DEFAULT_USER_ID){
     return{url:DEFAULT_SUPABASE_URL,key:DEFAULT_SUPABASE_KEY};
   }
   return null;
@@ -18,20 +19,21 @@ function loadCfg(){
 // zu prüfen — Hinweis auf dem Status-Bildschirm statt leerer Seite.
 function showConfigMissing(){
   stopDbRetry();
-  s('dbStatusScreen','flex');s('authScreen','none');s('appScreen','none');
+  s('dbStatusScreen','flex');s('appScreen','none');
   document.getElementById('dbStatusEmblem').textContent='⚙️';
   document.getElementById('dbStatusTitle').textContent='Keine Datenbank konfiguriert';
-  document.getElementById('dbStatusText').textContent='In js/defaults.js fehlen die Supabase-URL oder der Anon-Key.';
-  document.getElementById('dbActivateBtn').style.display='none';
+  document.getElementById('dbStatusText').textContent='In js/defaults.js fehlen Adresse, Schlüssel oder Nutzer-ID der Datenbank.';
   document.getElementById('dbRetryBtn').style.display='none';
   document.getElementById('dbStatusHint').textContent='';
   document.getElementById('dbStatusDetails').classList.add('visible');
 }
 
-function showAuth(){s('dbStatusScreen','none');s('authScreen','flex');s('appScreen','none');}
+// Ohne Login: es gibt genau einen Nutzer mit fester ID (js/defaults.js)
+function localUser(){return{id:DEFAULT_USER_ID,email:''};}
+
 function showApp(user){
   currentUser=user;
-  s('dbStatusScreen','none');s('authScreen','none');s('appScreen','block');
+  s('dbStatusScreen','none');s('appScreen','block');
   // Start-Reiter aus den Nutzer-Einstellungen anwenden (default: Sammlung)
   if(typeof loadSettings==='function'){
     const settings=loadSettings();
@@ -42,15 +44,15 @@ function showApp(user){
 function s(id,disp){document.getElementById(id).style.display=disp;}
 
 // ══════════════════════════════════════════════════════════
-//  DB-STATUS  ·  Verbindung prüfen, Hinweis bei pausierter Datenbank
+//  DB-STATUS  ·  Verbindung prüfen, Hinweis wenn der PC nicht erreichbar ist
 // ══════════════════════════════════════════════════════════
-//  Kostenlose Supabase-Projekte pausieren nach 7 Tagen ohne Aktivität.
-//  Dann zeigt die App einen eigenen Bildschirm mit Link zum Dashboard
-//  ("Restore") und prüft alle 15 Sekunden selbst, ob die DB wieder läuft.
+//  Die Datenbank läuft auf dem eigenen PC und ist nur über Tailscale
+//  erreichbar. Ist der PC aus oder Tailscale am Gerät nicht aktiv, zeigt die
+//  App einen eigenen Bildschirm und prüft alle 15 Sekunden selbst erneut.
 const DB_RETRY_MS=15000;
 let dbRetryTimer=null,dbRetryCfg=null;
 
-// Prüft die Verbindung und geht dann zu Login bzw. App weiter
+// Prüft die Verbindung und startet dann die App
 async function connectAndStart(cfg){
   if(!await checkDbReachable(cfg)){
     // Schon im Offline-Lesemodus → still weiter prüfen, App bleibt sichtbar
@@ -63,32 +65,19 @@ async function connectAndStart(cfg){
   }
   stopDbRetry();
   if(typeof exitOfflineMode==='function')exitOfflineMode();
-  let session=null;
-  try{({data:{session}}=await _sb.auth.getSession());}
-  catch(e){showDbPaused(cfg);return;}
-  if(session)showApp(session.user);else{showAuth();showAuthErrorFromUrl();}
-}
-
-// Dashboard-Link aus der Projekt-URL ableiten (https://<ref>.supabase.co)
-function supabaseDashboardUrl(cfg){
-  try{
-    const host=new URL(cfg.url).hostname;
-    if(host.endsWith('.supabase.co'))return'https://supabase.com/dashboard/project/'+host.split('.')[0];
-  }catch(e){/* ignorieren */}
-  return'https://supabase.com/dashboard';
+  // Läuft die App schon (Rückkehr aus dem Offline-Modus), nur neu laden
+  if(currentUser&&document.getElementById('appScreen').style.display==='block'){loadAll();return;}
+  showApp(localUser());
 }
 
 function showDbPaused(cfg){
-  s('dbStatusScreen','flex');s('authScreen','none');s('appScreen','none');
+  s('dbStatusScreen','flex');s('appScreen','none');
   const offline=navigator.onLine===false;
-  document.getElementById('dbStatusEmblem').textContent=offline?'📡':'⏸️';
-  document.getElementById('dbStatusTitle').textContent=offline?'Keine Internetverbindung':'Datenbank ist pausiert';
+  document.getElementById('dbStatusEmblem').textContent=offline?'📡':'🖥️';
+  document.getElementById('dbStatusTitle').textContent=offline?'Keine Internetverbindung':'PC nicht erreichbar';
   document.getElementById('dbStatusText').textContent=offline
     ?'Dein Gerät ist offline. Sobald du wieder online bist, verbindet sich die App automatisch.'
-    :'Die Supabase-Datenbank antwortet nicht – vermutlich wurde das kostenlose Projekt wegen Inaktivität pausiert. Öffne das Dashboard und klicke dort auf „Restore". Das Aufwachen dauert meist ein paar Minuten.';
-  const btn=document.getElementById('dbActivateBtn');
-  btn.href=supabaseDashboardUrl(cfg);
-  btn.style.display=offline?'none':'';
+    :'Die Datenbank auf deinem PC antwortet nicht. Ist der PC eingeschaltet, läuft Docker und ist Tailscale auf diesem Gerät aktiv?';
   document.getElementById('dbStatusDetails').classList.add('visible');
   const retryBtn=document.getElementById('dbRetryBtn');
   retryBtn.disabled=false;retryBtn.textContent='Jetzt erneut prüfen';
