@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MTG Vault · Verbindungstest</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#12101a;color:#e8e2d0;margin:0;padding:1.2rem;line-height:1.5;}
+  h1{font-size:1.2rem;color:#c9a84c;}
+  input{width:100%;box-sizing:border-box;padding:0.6rem;border-radius:8px;border:1px solid #444;background:#1d1a28;color:#e8e2d0;font-size:0.9rem;}
+  button{margin-top:0.8rem;padding:0.7rem 1.2rem;border:0;border-radius:8px;background:#c9a84c;color:#111;font-weight:700;font-size:1rem;}
+  pre{white-space:pre-wrap;word-break:break-all;background:#1d1a28;border-radius:8px;padding:0.8rem;margin-top:1rem;}
+  .ok{color:#48bb78;font-weight:700;} .err{color:#e05252;font-weight:700;}
+</style>
+</head>
+<body>
+<!-- Vorübergehende Testseite: prüft, ob diese Seite (GitHub Pages) die Datenbank
+     auf dem eigenen PC über Tailscale erreicht. Wird nach dem Umzug wieder gelöscht. -->
+<h1>MTG Vault · Verbindungstest</h1>
+<p>Prüft, ob dieses Gerät den PC über Tailscale erreicht. Tailscale muss am Handy eingeschaltet sein.
+Falls Chrome fragt, ob die Seite auf Geräte im lokalen Netzwerk zugreifen darf: <b>Zulassen</b>.</p>
+<input id="url" value="https://cezzyl-pc.tail93b418.ts.net:8443/rest/v1/cards?select=id&limit=1">
+<button onclick="test()">Test starten</button>
+<pre id="out">Noch nicht getestet.</pre>
+<script>
+async function test(){
+  const out=document.getElementById('out');
+  out.textContent='Teste…';
+  const t0=performance.now();
+  try{
+    const r=await fetch(document.getElementById('url').value,{headers:{apikey:'test',Authorization:'Bearer test'},cache:'no-store'});
+    const body=await r.text();
+    // 401 ist hier richtig: die Testseite hat absichtlich keinen gültigen Schlüssel
+    out.innerHTML=`<span class="ok">✓ Verbindung klappt</span>${r.status===401?' (Antwort 401 ist richtig, die Testseite hat keinen Schlüssel)':''}\nHTTP ${r.status} · ${Math.round(performance.now()-t0)} ms\n\n${body.slice(0,300).replace(/</g,'&lt;')}`;
+  }catch(e){
+    out.innerHTML=`<span class="err">✗ Keine Verbindung</span>\n${String(e).replace(/</g,'&lt;')}\n\nIst Tailscale am Handy an? Läuft der PC?`;
+  }
+}
+</script>
+</body>
+</html>
