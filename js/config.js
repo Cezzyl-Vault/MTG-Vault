@@ -77,7 +77,7 @@ function showDbPaused(cfg){
   document.getElementById('dbStatusTitle').textContent=offline?'Keine Internetverbindung':'PC nicht erreichbar';
   document.getElementById('dbStatusText').textContent=offline
     ?'Dein Gerät ist offline. Sobald du wieder online bist, verbindet sich die App automatisch.'
-    :'Die Datenbank auf deinem PC antwortet nicht. Ist der PC eingeschaltet, läuft Docker und ist Tailscale auf diesem Gerät aktiv?';
+    :'Die Datenbank auf deinem PC antwortet nicht. Ist der PC eingeschaltet und Tailscale auf diesem Gerät aktiv?';
   document.getElementById('dbStatusDetails').classList.add('visible');
   const retryBtn=document.getElementById('dbRetryBtn');
   retryBtn.disabled=false;retryBtn.textContent='Jetzt erneut prüfen';

@@ -7,7 +7,7 @@
 Magic: The Gathering Sammlungs-Manager.
 
 Hostet auf GitHub Pages, alle App-Logik im Browser. Die Daten liegen in einer Datenbank auf
-dem eigenen PC (Postgres + PostgREST in Docker), erreichbar über Tailscale – siehe
+dem eigenen PC (Postgres + PostgREST als Windows-Dienste), erreichbar über Tailscale – siehe
 [Datenbank auf dem PC](#datenbank-auf-dem-pc). Bis Dezember 2026 lagen sie bei Supabase.
 
 ## Features
@@ -111,7 +111,7 @@ MTG-Vault/
 ├── supabase/oracle_text.sql      SQL für die Spalte Kartentext (Volltextsuche, einmalig ausführen)
 ├── supabase/deck_history.sql     SQL für die Tabelle der Deck-Versionen (einmalig ausführen)
 ├── supabase/deck_share.sql       SQL für Teilen-Links (Spalte share_token + get_shared_deck)
-├── local-db/                     Datenbank auf dem PC (Docker, Tailscale) – siehe unten
+├── local-db/                     Datenbank auf dem PC (Skripte) – siehe unten
 ├── icons/                        App-Icons (192/512, maskable, Apple, Favicon)
 ├── README.md                     diese Datei
 ├── .github/workflows/
@@ -221,19 +221,29 @@ Die Action ignoriert ihre eigenen Commits (markiert mit `[skip ci]`), damit sie 
 ## Datenbank auf dem PC
 
 Supabase (kostenloser Plan) pausierte das Projekt trotz täglichem Wachhalte-Ping immer
-wieder. Seit Dezember 2026 läuft die Datenbank deshalb auf dem eigenen PC. Alles dazu
-liegt im Ordner `local-db/`:
+wieder. Seit Dezember 2026 läuft die Datenbank deshalb auf dem eigenen PC – ohne Docker,
+als Windows-Dienste, die mit Windows unsichtbar starten:
+
+- **Postgres 17** (per winget installiert), Windows-Dienst `postgresql-x64-17`, Daten in
+  `D:\Coden\MTG-Vault-DB\data`, nur auf `localhost:5432` erreichbar
+- **PostgREST 12.2.12** (dieselbe Schnittstelle wie bei Supabase unter `/rest/v1`), läuft über
+  die Aufgabe „MTG Vault PostgREST" (als SYSTEM beim Systemstart) auf `127.0.0.1:54321`.
+  Programm, Konfiguration und Protokoll liegen in `D:\Coden\MTG-Vault-DB`
+  (`postgrest\postgrest.exe`, `postgrest.conf`, `start-postgrest.cmd`, `postgrest.log`)
+
+Die Skripte liegen im Ordner `local-db/`:
 
 ```
 local-db/
-├── docker-compose.yml   Zwei Container: db (Postgres 17) und rest (PostgREST),
-│                        beide nur auf 127.0.0.1 (Ports 54322 und 54321)
-├── init/01-roles.sh     Legt beim allerersten Start die Rollen anon/authenticator an
-├── auth-stub.sql        Ersatz für Supabase-„auth": auth.users mit einer Zeile,
-│                        auth.uid() liefert immer diese feste Nutzer-ID
 ├── setup.ps1            Erzeugt .env (Passwörter, JWT-Secret) und anon-key.txt
-├── dump-supabase.ps1    Hat einmalig Aufbau + Daten aus Supabase geholt (pg_dump)
+├── install-admin.ps1    Mit Admin-Rechten: -Install installiert Postgres als Dienst und legt
+│                        die Aufgabe „MTG Vault PostgREST" an, -Start startet sie
+├── setup-db.ps1         Rollen anon/authenticator + Datenbank anlegen, Sicherung einspielen,
+│                        postgrest.conf und start-postgrest.cmd schreiben
 ├── backup.ps1           Tägliche Sicherung (pg_dump) nach local-db/backups
+├── auth-stub.sql        Ersatz für Supabase-„auth": auth.users mit einer Zeile,
+│                        auth.uid() liefert immer diese feste Nutzer-ID (steckt auch in
+│                        jeder Sicherung)
 ├── .env                 Geheim, nicht im Repo
 └── anon-key.txt         Schlüssel für js/defaults.js, nicht im Repo
 ```
@@ -245,23 +255,24 @@ einer anderen Adresse. `tailscale serve` gibt PostgREST unter
 im eigenen Tailscale-Netz. Deshalb die Adresse **nie per Tailscale Funnel** öffentlich
 machen. PostgREST nimmt außerdem nur Anfragen von der App-Seite an (CORS).
 
-- **Voraussetzungen**: Docker Desktop mit „Start bei Anmeldung", Tailscale auf PC und Handy
-- **Starten/Stoppen**: im Ordner `local-db` `docker compose up -d` bzw. `docker compose down`
-  (die Daten liegen im Docker-Volume `mtgvault_mtgvault-data` und bleiben erhalten)
+- **Voraussetzungen**: PC an, Tailscale auf PC und Handy. Sonst nichts zu starten
+- **Neu aufsetzen** (z.B. neuer PC): `setup.ps1`, `install-admin.ps1 -Install` (als Admin),
+  `setup-db.ps1 -Backup <Sicherung>`, PostgREST-Zip von GitHub nach
+  `D:\Coden\MTG-Vault-DB\postgrest` entpacken, `install-admin.ps1 -Start` (als Admin)
 - **Tailscale-Freigabe neu anlegen**:
   `tailscale serve --bg --https=8443 --set-path /rest/v1 http://127.0.0.1:54321`
 - **Backup**: Windows-Aufgabe „MTG Vault Backup" startet `backup.ps1` täglich um 20:00 Uhr
   (war der PC aus, wird sie beim nächsten Start nachgeholt). Sicherungen der letzten 30 Tage
   liegen in `local-db/backups`, das Protokoll in `backups/backup.log`. Wiederherstellen: siehe
   Kopf von `backup.ps1`. Zusätzlich gibt es weiter das Komplett-Backup in der App
-- **SQL ausführen**: `docker exec -it mtgvault-db-1 psql -U postgres -d mtgvault`.
-  Nach neuen Tabellen/Spalten `notify pgrst, 'reload schema';` ausführen
-- **In der App**: Ist die Datenbank nicht erreichbar (PC aus, Docker aus, Tailscale am
-  Gerät aus), zeigt die App einen eigenen Bildschirm, prüft alle 15 Sekunden erneut und
+- **SQL ausführen**: `& 'C:\Program Files\PostgreSQL\17\bin\psql.exe' -h localhost -U postgres -d mtgvault`
+  (Passwort: `POSTGRES_PASSWORD` aus `.env`). Nach neuen Tabellen/Spalten
+  `notify pgrst, 'reload schema';` ausführen
+- **In der App**: Ist die Datenbank nicht erreichbar (PC aus, Tailscale am Gerät aus),
+  zeigt die App einen eigenen Bildschirm, prüft alle 15 Sekunden erneut und
   bietet „📖 Letzten Stand ansehen" an (`checkDbReachable` in `js/db.js`, Bildschirm-Logik
   in `js/config.js`)
 - **Teilen-Links** funktionieren nur auf Geräten im eigenen Tailnet, während der PC läuft
-
 ## Als App aufs Handy
 
 - **Android (Chrome)**: Seite öffnen → Menü ⋮ → „App installieren" bzw. „Zum Startbildschirm hinzufügen"

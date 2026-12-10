@@ -2,7 +2,7 @@
 //  DEFAULTS  ·  Festkodierte Standard-Konfiguration
 // ══════════════════════════════════════════════════════════
 //
-//  Die Datenbank läuft auf dem eigenen PC (Docker, Ordner local-db) und ist
+//  Die Datenbank läuft auf dem eigenen PC (Windows-Dienste, Ordner local-db) und ist
 //  per Tailscale nur für die eigenen Geräte erreichbar:
 //    PC  → Postgres + PostgREST (dieselbe Schnittstelle wie bei Supabase)
 //    tailscale serve → https://<pc>.<tailnet>.ts.net:8443/rest/v1

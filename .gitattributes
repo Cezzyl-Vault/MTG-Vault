@@ -1,2 +1,0 @@
-# Shell-Skripte laufen im Linux-Container und brauchen LF
-*.sh text eol=lf
