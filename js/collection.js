@@ -115,6 +115,50 @@ function colorSectionHead(sec,tag){
   return`<${tag} class="color-section-head"><span class="color-dot ${sec.cat.dot}"></span>${sec.cat.label}<span class="color-section-count">${n} ${n===1?'Eintrag':'Einträge'} · ${qty} ${qty===1?'Karte':'Karten'}</span></${tag}>`;
 }
 
+// ── Sortierung der Sammlung ──
+// 'color' (Standard): Abschnitte nach Farbe, darin alphabetisch.
+// Alle anderen Modi: eine durchgehende Liste ohne Farb-Überschriften.
+// Die Wahl wird pro Gerät im LocalStorage gemerkt.
+const COLL_SORT_KEY='mtgvault_coll_sort';
+const COLL_SORTS=['color','value','name','newest'];
+let collSort='color';
+try{const s=localStorage.getItem(COLL_SORT_KEY);if(COLL_SORTS.includes(s))collSort=s;}catch(_){}
+{const sel=document.getElementById('collSort');if(sel)sel.value=collSort;}
+
+function setCollSort(mode){
+  collSort=COLL_SORTS.includes(mode)?mode:'color';
+  try{localStorage.setItem(COLL_SORT_KEY,collSort);}catch(_){}
+  applyFilters();
+}
+
+// Wert einer Gruppe für die Sortierung: pro Variante der aktuelle Marktpreis
+// (Scryfall, price-tracking.js), sonst der Kaufpreis — jeweils × Anzahl.
+// marketOnly=true, wenn jede Variante einen Marktpreis hat.
+function groupSortValue(g){
+  let sum=0,marketOnly=true;
+  for(const v of g.cards){
+    const now=typeof livePriceOf==='function'?livePriceOf(v):null;
+    if(now==null)marketOnly=false;
+    sum+=(now!=null?now:parsePrice(v.purchase_price))*(v.quantity||1);
+  }
+  return{sum,marketOnly};
+}
+
+function sortGroups(groups){
+  const byName=(a,b)=>(a.name||'').localeCompare(b.name||'','de');
+  if(collSort==='value'){
+    for(const g of groups)g.sortValue=groupSortValue(g);
+    return groups.sort((a,b)=>(b.sortValue.sum-a.sortValue.sum)||byName(a,b));
+  }
+  if(collSort==='name')return groups.sort(byName);
+  if(collSort==='newest'){
+    const newest=g=>g.cards.reduce((m,v)=>(v.created_at||'')>m?(v.created_at||''):m,'');
+    for(const g of groups)g.newestAt=newest(g);
+    return groups.sort((a,b)=>b.newestAt.localeCompare(a.newestAt)||byName(a,b));
+  }
+  return groups;   // 'color': buildGroups hat schon nach Farbe + Name sortiert
+}
+
 // ── Volltextsuche ──
 // Jedes Wort der Suche muss irgendwo vorkommen: im Namen, Set, Kartentyp
 // oder Kartentext. „draw creature" findet also Kreaturen, die Karten ziehen.
@@ -193,7 +237,7 @@ function applyFilters(){
     return true;
   });
 
-  filteredGroups=buildGroups(matchingCards,set);
+  filteredGroups=sortGroups(buildGroups(matchingCards,set));
 
   // Stats-Bar: Einträge (= unique Namen), Karten (= Summe), Gesamtwert (in €)
   const totalEntries=filteredGroups.length;
@@ -279,17 +323,20 @@ function updateFilterToggleBadge(){
 function renderCards(){
   const container=document.getElementById('cardContainer');
   if(!filteredGroups.length){container.innerHTML='<div style="text-align:center;padding:4rem;color:var(--text2)">Keine Karten gefunden.</div>';return;}
-  // Abschnitte nach Farbe (siehe colorCategory), darin alphabetisch
-  const sections=colorSections(filteredGroups);
+  // Sortierung „Farbe": Abschnitte nach Farbe (siehe colorCategory), darin alphabetisch.
+  // Andere Sortierungen: ein einziger Abschnitt ohne Überschrift, damit die
+  // Reihenfolge (z.B. teuerste zuerst) über alle Farben hinweg gilt.
+  const sections=collSort==='color'?colorSections(filteredGroups):[{cat:null,groups:filteredGroups}];
+  const head=(sec,tag)=>sec.cat?colorSectionHead(sec,tag):'';
   if(viewMode==='grid'){
-    container.innerHTML=sections.map(sec=>`<section class="color-section">${colorSectionHead(sec,'h3')}<div class="card-grid">${sec.groups.map(g=>gridHTML(g)).join('')}</div></section>`).join('');
+    container.innerHTML=sections.map(sec=>`<section class="color-section">${head(sec,'h3')}<div class="card-grid">${sec.groups.map(g=>gridHTML(g)).join('')}</div></section>`).join('');
     container.querySelectorAll('[data-src]').forEach(el=>{
       const img=new Image();
       img.onload=()=>{el.src=el.dataset.src;el.removeAttribute('data-src');};
       img.src=el.dataset.src;
     });
   }else{
-    container.innerHTML='<div class="card-list"><div class="list-header"><span>NAME</span><span>SET</span><span>SELTENHEIT</span><span>VARIANTEN</span><span>FOIL</span><span>QTY</span><span>WERT</span><span>SPRACHE</span><span></span></div>'+sections.map(sec=>colorSectionHead(sec,'div')+sec.groups.map(g=>listHTML(g)).join('')).join('')+'</div>';
+    container.innerHTML='<div class="card-list"><div class="list-header"><span>NAME</span><span>SET</span><span>SELTENHEIT</span><span>VARIANTEN</span><span>FOIL</span><span>QTY</span><span>WERT</span><span>SPRACHE</span><span></span></div>'+sections.map(sec=>head(sec,'div')+sec.groups.map(g=>listHTML(g)).join('')).join('')+'</div>';
   }
 }
 
@@ -316,14 +363,25 @@ function gridHTML(g){
     <div class="card-meta">
       <div class="card-name" title="${esc(c.name)}">${esc(c.name)}</div>
       <div class="card-sub"><span>${esc(c.set_code)}${g.cards.length>1?` <em style="color:var(--text3);font-style:normal">+${g.cards.length-1}</em>`:''}</span><div style="display:flex;gap:3px;flex-wrap:wrap">${badges}</div></div>
+      ${sortValueHTML(g)}
     </div>
   </div>`;
+}
+
+// Wert-Hinweis für die Sortierung „Wert": Marktwert in Gold, sonst (ganz oder
+// teilweise) Kaufpreis in Grau mit Hinweis im Tooltip. Leer bei anderen Sortierungen.
+function sortValueHTML(g){
+  if(collSort!=='value'||!g.sortValue||!(g.sortValue.sum>0))return'';
+  const v=g.sortValue;
+  const tip=v.marketOnly?'Aktueller Marktwert (Scryfall) × Anzahl':'Ohne Marktpreis von Scryfall – teilweise Kaufpreis';
+  return`<span class="card-value${v.marketOnly?'':' paid'}" title="${tip}">${v.sum.toFixed(2)} €</span>`;
 }
 
 function listHTML(g){
   const c=g.representative;
   const r=rc(c.rarity);
-  const price=g.totalValue>0?`${g.totalValue.toFixed(2)} ${c.currency||'€'}`:'–';
+  // Bei Sortierung „Wert" zeigt die Spalte den Wert, nach dem sortiert wird
+  const price=g.sortValue&&collSort==='value'?sortValueHTML(g)||'–':g.totalValue>0?`${g.totalValue.toFixed(2)} ${c.currency||'€'}`:'–';
   // Bei Liste: Varianten-Spalte zeigt die Anzahl unterschiedlicher Versionen
   const variantsLabel=g.cards.length>1?`<strong>${g.cards.length}</strong> Varianten`:'1 Variante';
   const hasFoil=g.cards.some(v=>v.foil==='foil');

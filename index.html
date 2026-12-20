@@ -123,6 +123,12 @@
               <span class="search-icon">🔍</span>
               <input type="text" id="searchInput" placeholder="Name, Typ oder Kartentext…" oninput="applyFilters()">
             </div>
+            <select class="filter-select sort-select" id="collSort" onchange="setCollSort(this.value)" title="Sortieren nach">
+              <option value="color">Sortieren: Farbe</option>
+              <option value="value">Sortieren: Wert ↓</option>
+              <option value="name">Sortieren: Name A–Z</option>
+              <option value="newest">Sortieren: Neueste zuerst</option>
+            </select>
             <button class="filter-toggle-btn" id="filterToggleBtn" onclick="toggleAdvancedFilters()">
               <span>Filter</span><span class="filter-arrow">▾</span>
             </button>

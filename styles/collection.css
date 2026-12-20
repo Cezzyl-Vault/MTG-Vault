@@ -63,6 +63,11 @@ main{max-width:1700px;margin:0 auto;padding:1.5rem;}
 }
 .filter-select:focus{border-color:var(--gold);}
 .filter-select option{background:var(--surface2);}
+/* Sortier-Auswahl in der Top-Row (immer sichtbar, auch mobil) */
+.sort-select{min-width:0;}
+/* Wert unter der Kachel, nur bei Sortierung „Wert" */
+.card-value{color:var(--gold);font-size:0.85rem;white-space:nowrap;}
+.card-value.paid{color:var(--text2);}
 
 .view-toggle{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;}
 .view-toggle button{
@@ -146,6 +151,7 @@ main{max-width:1700px;margin:0 auto;padding:1.5rem;}
   .filter-advanced{display:none;}
   .filter-advanced.open{display:flex;}
   .filter-select{flex:1;min-width:140px;}
+  .sort-select{flex:1 1 100%;order:3;}
 }
 
 /* ── CARD GRID ── */

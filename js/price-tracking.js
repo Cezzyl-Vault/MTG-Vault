@@ -157,6 +157,9 @@ async function refreshLivePricesInBackground(){
     const changed=await refreshLivePrices();
     // Offene Statistik mit den neuen Preisen neu zeichnen
     if(changed&&document.getElementById('view-stats')?.classList.contains('active'))renderStats();
+    // Sammlung nach Wert sortiert → mit den Preisen neu ordnen (auch wenn sie
+    // nur aus dem 24-h-Zwischenspeicher kamen und beim ersten Zeichnen fehlten)
+    if(typeof collSort!=='undefined'&&collSort==='value'&&typeof applyFilters==='function'&&allCards.length)applyFilters();
   }catch(e){console.warn('[Preise] Laden fehlgeschlagen:',e);}
 }
 
