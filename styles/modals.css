@@ -362,6 +362,8 @@ details summary{outline:none;}
 .deck-usage-name{color:var(--text);}
 .deck-usage-cat{color:var(--text3);font-size:0.8rem;margin-left:0.4rem;}
 .deck-usage-qty{color:var(--gold2);font-family:'Cinzel',serif;font-size:0.8rem;flex-shrink:0;}
+.deck-usage-claim{color:var(--text3);font-family:'EB Garamond',serif;font-size:0.8rem;margin-right:0.6rem;}
+.deck-usage-claim.ok{color:var(--green);}
 .deck-usage-warn{
   margin-top:0.4rem;padding:0.5rem 0.8rem;font-size:0.85rem;color:var(--text);
   background:rgba(224,82,82,0.08);border-left:2px solid var(--red);border-radius:4px;

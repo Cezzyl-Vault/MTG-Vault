@@ -53,7 +53,9 @@ function computeDeckStats(deckCards){
 
   // Marktwert (aktueller Preis) und was die fehlenden Karten noch kosten
   let marketValue=0,missingValue=0,noPrice=0,landCount=0,enrichedCount=0;
-  const ownedIdx=typeof buildOwnedNameMap==='function'?buildOwnedNameMap():new Map();
+  // Nachkaufen muss man nur Exemplare, die weder hier noch in einem anderen Deck stecken
+  const claims=buildDeckClaims();
+  const toBuy=new Map();   // Kartenname → noch nicht verrechnete fehlende Exemplare
 
   for(const dc of deckCards){
     const card=dcCard(dc);if(!card)continue;
@@ -65,7 +67,11 @@ function computeDeckStats(deckCards){
     if(mp==null){if(!/basic land/i.test(card.type_line||''))noPrice+=qty;}
     else{
       marketValue+=mp*qty;
-      if(!((ownedIdx.get((card.name||'').toLowerCase().trim())||0)>0))missingValue+=mp*qty;
+      const k=claimKey(card.name);
+      if(!toBuy.has(k))toBuy.set(k,deckClaimStatus(claims,dc.deck_id,card.name).buy);
+      const buy=Math.min(qty,toBuy.get(k));
+      missingValue+=mp*buy;
+      toBuy.set(k,toBuy.get(k)-buy);
     }
 
     // Wenn wichtige Daten fehlen, separat zählen — Hinweis im UI

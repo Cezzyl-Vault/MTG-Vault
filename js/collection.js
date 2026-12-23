@@ -551,6 +551,8 @@ async function renderCardDeckUsage(name,ownedQty,typeLine){
   if(!cur||cur.dataset.name!==name)return;
   const body=cur.querySelector('.deck-usage-empty');
   if(error){body.textContent='Decks konnten nicht geladen werden.';return;}
+  allDeckRows=rows||[];
+  const claims=buildDeckClaims();   // welches Deck bekommt wie viele Exemplare?
 
   const front=s=>(s||'').toLowerCase().trim().split(' // ')[0];
   const key=front(name);
@@ -571,10 +573,18 @@ async function renderCardDeckUsage(name,ownedQty,typeLine){
     .filter(u=>u.deck)
     .sort((a,b)=>a.deck.name.localeCompare(b.deck.name));
   const totalUsed=used.reduce((s,u)=>s+u.qty,0);
-  const isBasic=/basic land/i.test(typeLine||'');
+  const isBasic=d2cIsBasicLand(name,typeLine);
+  // Hinweis pro Deck: steckt die Karte dort wirklich drin?
+  const claimTag=u=>{
+    if(isBasic||!u.qty)return'';
+    const st=deckClaimStatus(claims,u.deck.id,name);
+    if(!st.need)return'';
+    return st.got>=st.need?'<span class="deck-usage-claim ok">✓ steckt hier</span>'
+      :`<span class="deck-usage-claim">${st.got?`${st.got} von ${st.need}`:'fehlt hier'}</span>`;
+  };
   const rowsHtml=used.map(u=>`<div class="deck-usage-row" onclick="openDeckFromCardModal('${u.deck.id}')" title="Deck öffnen">
       <span><span class="deck-usage-name">${esc(u.deck.name)}</span>${u.cats.size?`<span class="deck-usage-cat">${esc([...u.cats].join(', '))}</span>`:''}${u.maybeQty?`<span class="deck-usage-cat">(Maybeboard${u.maybeQty>1?' ×'+u.maybeQty:''})</span>`:''}</span>
-      <span class="deck-usage-qty">${u.qty?'×'+u.qty:'–'}</span>
+      <span class="deck-usage-qty">${claimTag(u)}${u.qty?'×'+u.qty:'–'}</span>
     </div>`).join('');
   const warn=(!isBasic&&totalUsed>ownedQty)
     ?`<div class="deck-usage-warn">⚠ Du besitzt ${ownedQty}×, die Decks brauchen zusammen ${totalUsed}×. Um alle gleichzeitig zu spielen, fehlen dir ${totalUsed-ownedQty}.</div>`

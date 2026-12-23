@@ -21,7 +21,7 @@
 const DH_DELAY_MS=3000;
 const DH_MERGE_MS=30*60*1000;
 const DH_MAX=60;
-const DH_SKIP_FIELDS=['id','user_id','deck_id','created_at','updated_at'];
+const DH_SKIP_FIELDS=['id','user_id','deck_id','created_at','updated_at','claimed_at'];
 
 let dhMissing=false;          // Tabelle noch nicht angelegt
 const dhLast={};              // deckId → {id,fp,created_at,note} | null (kein Eintrag)
@@ -301,7 +301,18 @@ async function restoreDeckVersion(entryId){
     await dhFlush(deckId,{note:'Vor dem Wiederherstellen',forceNew:true});
     // 2. Zeilen des alten Stands einfügen
     const oldIds=currentDeckCards.map(dc=>dc.id).filter(Boolean);
-    const rows=(e.cards||[]).map(r=>Object.assign({},r,{deck_id:deckId,user_id:currentUser.id,card_id:null}));
+    //    Karten, die schon im Deck sind, behalten ihren Platz in der Zuordnung
+    //    (deck-claims.js) — sonst gingen sie an ein anderes Deck über.
+    const keep=new Map(),now=new Date().toISOString();
+    for(const dc of currentDeckCards){
+      if(isMaybeCat(dc.category))continue;
+      const k=claimKey(resolveDeckCard(dc).name),o=keep.get(k)||{created_at:now,claimed_at:null};
+      if(dc.created_at&&Date.parse(dc.created_at)<Date.parse(o.created_at))o.created_at=dc.created_at;
+      if(dc.claimed_at&&(!o.claimed_at||Date.parse(dc.claimed_at)>Date.parse(o.claimed_at)))o.claimed_at=dc.claimed_at;
+      keep.set(k,o);
+    }
+    const rows=(e.cards||[]).map(r=>Object.assign({},r,{deck_id:deckId,user_id:currentUser.id,card_id:null},
+      keep.get(claimKey(r.card_name))||{created_at:now,claimed_at:null}));
     if(rows.length){
       const{error}=await _sb.from('deck_cards').insert(rows);
       if(error){toastError('Wiederherstellen fehlgeschlagen: '+error.message);return;}

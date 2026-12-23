@@ -35,6 +35,7 @@ dem eigenen PC (Postgres + PostgREST als Windows-Dienste), erreichbar über Tail
 - **Versionshistorie**: Jede Änderung an einem Deck landet automatisch im Verlauf (3 Sekunden nach der letzten Änderung). Beim ersten Öffnen entsteht ein „Ausgangsstand", Änderungen innerhalb von 30 Minuten ergeben einen gemeinsamen Eintrag, höchstens 60 Einträge pro Deck. „⋯ Mehr → 🕘 Verlauf" zeigt pro Eintrag, was sich geändert hat (+2 Sol Ring · −1 Counterspell · Brainstorm → Maybeboard), und „↺ Wiederherstellen" setzt das Deck auf diesen Stand zurück – der jetzige Stand wird vorher gesichert, also lässt sich auch das rückgängig machen (`js/deck-history.js`, Tabelle: `supabase/deck_history.sql` einmalig ausführen)
 - **Probehand**: „🎲 Probehand" im Deck mischt die Bibliothek (ohne Commander und Maybeboard) und zieht 7 Karten. „↻ Mulligan" nach London-Regel – der erste Mulligan ist im Commander frei, danach tippt man die Karten an, die unter die Bibliothek kommen. „＋ Karte ziehen" spielt Zug für Zug weiter (neue Karten gold umrandet, mit Zug-Nummer), Antippen zeigt die Karte groß. Darunter die Starthand-Statistik: Wahrscheinlichkeit für 2–4 / 0–1 / 5+ Länder, Ø Länder in 7 Karten und „bis Zug 3 mindestens 3 Länder" (hypergeometrische Verteilung, `js/playtest.js`). Am Handy wird die Hand quer gescrollt
 - **„Fehlt"-Markierung**: Karten, die in keinem Sammlungs-Eintrag vorkommen, werden abgedunkelt mit rotem „fehlt"-Badge angezeigt (Listen-Ansicht: „fehlt"-Tag). Der Abgleich läuft live über den Kartennamen — wer die Karte später kauft und importiert, sieht die Markierung automatisch verschwinden
+- **Jede Karte nur in einem Deck**: Jedes Exemplar der Sammlung gehört zu höchstens einem Deck (2× besessen = reicht für zwei Decks). Automatisch bekommt es das Deck, in dem die Karte zuerst eingetragen wurde; „⇤ Hierher holen" im Karten-Fenster des Decks ordnet sie um (auch offline). Schilder im Deck: „fehlt" (nicht in der Sammlung), „in *Deckname*" (steckt woanders), „1 von 3" (nur ein Teil hier). Standardländer werden nicht zugeordnet, das Maybeboard belegt nichts, das Sideboard zählt mit (`js/deck-claims.js`, Spalte `claimed_at`: `supabase/deck_claim.sql` einmalig ausführen). Die Fehlt-Liste eines Decks trennt „fehlt in der Sammlung" und „steckt in einem anderen Deck"; die Liste über alle Decks zeigt, was für alle Decks gleichzeitig fehlt
 - **In welchen Decks steckt eine Karte?** Das Karten-Fenster der Sammlung zeigt unter „In Decks" alle Decks mit dieser Karte (Kategorie + Anzahl, Klick öffnet das Deck). Brauchen die Decks zusammen mehr Exemplare, als du besitzt, erscheint eine Warnung (Basic Lands ausgenommen)
 - **Deckliste als Text**: „⇩ Liste importieren" in der Decks-Übersicht legt aus einer eingefügten Liste ein neues Deck an; „⇅ Liste" im Deck exportiert es als Text (mit Kategorien, einfach für Moxfield/Archidekt oder im MTG-Arena-Format, optional mit Set + Nummer) und fügt Karten aus einer Liste hinzu. Versteht „1 Sol Ring", „1x Sol Ring (C21) 263", Archidekt-Kategorien „[Ramp]", Überschriften wie „// Ramp" oder „Commander" sowie MTGO-„SB:"-Zeilen. Nicht gefundene Karten bleiben zum Korrigieren im Feld stehen
 - **Deck-Karten in die Sammlung übernehmen**: „⇩ In Sammlung" im Deck (und als Angebot direkt nach einem Listen-Import) geht das Deck Karte für Karte durch. Pro Karte wählt man die genaue Version (Set, Nummer, Normal/Foil) — vorausgewählt ist die Druckung aus dem Deck bzw. die neueste normale Druckung, nur legal spielbare Versionen. Anzahl = Deck-Menge, Kaufpreis = aktueller Preis der Version (änderbar), Zustand und Sprache wählbar. Jede Karte wird sofort gespeichert; vorhandene gleiche Karten bekommen mehr Menge. Standardländer werden übersprungen, gleichnamige Deck-Zeilen zusammengefasst
@@ -106,6 +107,7 @@ MTG-Vault/
 ├── supabase/wishlist.sql         SQL für die Tabelle der Wunschliste (einmalig ausführen)
 ├── supabase/oracle_text.sql      SQL für die Spalte Kartentext (Volltextsuche, einmalig ausführen)
 ├── supabase/deck_history.sql     SQL für die Tabelle der Deck-Versionen (einmalig ausführen)
+├── supabase/deck_claim.sql       SQL für die Zuordnung Karte → Deck (einmalig ausführen)
 ├── supabase/deck_share.sql       SQL für Teilen-Links (Spalte share_token + get_shared_deck)
 ├── local-db/                     Datenbank auf dem PC (Skripte) – siehe unten
 ├── icons/                        App-Icons (192/512, maskable, Apple, Favicon)
@@ -137,6 +139,7 @@ MTG-Vault/
     ├── export.js                 CSV-Export + PDF-Druckansicht
     ├── deck-stats.js             Stats-Panel pro Deck
     ├── deck-validation.js        Commander-Validierung (alle 5 Regeln)
+    ├── deck-claims.js            Zuordnung: welches Deck bekommt welches Exemplar („Hierher holen")
     ├── decks.js                  Decks-Übersicht, Detail, Karten-/Listen-Modus, Edit-Mode,
     │                             Tippfeld-Hinzufügen pro Kategorie, Deck-Karten-Fenster,
     │                             "fehlt"-Markierung + Fehlt-Liste
@@ -329,6 +332,8 @@ deck_cards     deck_id, card_id (nullable!), category, quantity
                 card_name, scryfall_id, set_code, set_name,
                 collector_number, rarity, mana_value, colors[],
                 color_identity[], type_line, legal_commander
+                + claimed_at (Zeitpunkt von „Hierher holen", sonst leer;
+                anlegen: supabase/deck_claim.sql)
 price_snapshots user_id, snapshot_date, total_value, card_count
                 (unique pro user_id+snapshot_date)
 wishlist       user_id, card_name, max_price, note
@@ -344,7 +349,9 @@ Tippfeld oder über „+ Deck" in der Sammlung entstanden ist. Das Deck funktion
 damit auch als Wunschliste, und Löschen in der Sammlung lässt Decks unberührt.
 Ob eine Karte "besessen" ist, wird zur Laufzeit per Namensabgleich mit der
 Sammlung ermittelt (nicht gespeichert); dabei wird bevorzugt dieselbe Druckung
-(`scryfall_id`) angezeigt.
+(`scryfall_id`) angezeigt. Welches Deck die Exemplare bekommt, berechnet
+`buildDeckClaims()` in `js/deck-claims.js` (jüngstes `claimed_at`, sonst ältestes
+`created_at`).
 
 `card_id` ist eine Altlast: Früher speicherte „+ Deck" nur diesen Verweis, und
 wegen `on delete cascade` verschwand die Deck-Karte mit der Sammlungskarte. Solche

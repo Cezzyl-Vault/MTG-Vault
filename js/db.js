@@ -133,8 +133,14 @@ async function deleteDeckDB(id){
 // DECK CARDS DB
 // Karten hinzufügen läuft über addToDeckDenorm in decks.js (Zeile trägt ihre
 // Kartendaten selbst, card_id bleibt null).
+// Lädt nebenbei auch die Zeilen aller Decks neu: Welches Deck ein Exemplar
+// bekommt, hängt von den anderen Decks ab (deck-claims.js).
 async function loadDeckCards(deckId){
-  const{data,error}=await _sb.from('deck_cards').select('*').eq('deck_id',deckId);
+  const[{data,error},all]=await Promise.all([
+    _sb.from('deck_cards').select('*').eq('deck_id',deckId),
+    fetchAllRows('deck_cards')
+  ]);
+  if(!all.error)allDeckRows=all.data||[];
   if(error){toastError('Fehler: '+error.message);return[];}
   return data||[];
 }

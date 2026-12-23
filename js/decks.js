@@ -22,6 +22,7 @@ async function renderDecks(){
   try{
     const{data:deckCards,error}=await fetchAllRows('deck_cards');
     if(!error&&deckCards){
+      allDeckRows=deckCards;   // für die Zuordnung (deck-claims.js)
       const ownedIndex=buildOwnedIndex();
       for(const dc of deckCards){
         if(!stats[dc.deck_id])stats[dc.deck_id]={count:0,value:0,manaSum:0,nonLandCount:0,colors:new Set()};
@@ -337,7 +338,7 @@ function renderCategoryBody(dcCards){
 // - Quantity als String aus der DB (parseInt-Cast)
 function groupDcByCardName(dcCards){
   const groups={};
-  const ownedMap=buildOwnedNameMap();
+  const claims=buildDeckClaims();   // welches Deck bekommt welches Exemplar?
   const ownedIndex=buildOwnedIndex();
   for(const dc of dcCards){
     const card=resolveDeckCard(dc,ownedIndex);
@@ -350,7 +351,10 @@ function groupDcByCardName(dcCards){
         name:displayName,         // Anzeige-Name kommt vom ersten Eintrag
         representative:dc,
         repCard:card,
-        owned:(ownedMap.get(String(displayName).toLowerCase().trim())||0)>0,
+        claim:isMaybeCat(dc.category)
+          // Maybeboard belegt nichts → dort zählt nur, ob du die Karte besitzt
+          ?{state:ownedQtyByName(displayName)>0?'ok':'missing',holders:[]}
+          :deckClaimStatus(claims,dc.deck_id,displayName),
         dcIds:[],
         quantity:0
       };
@@ -387,10 +391,11 @@ function deckCardTile(g){
   const removeBtn=deckEditMode
     ?`<button class="dc-tile-remove" onclick="event.stopPropagation();removeDeckCardGroup('${dcIdsCsv}')" title="Aus Deck entfernen">🗑</button>`
     :'';
-  return`<div class="dc-card-tile${isSelected?' selected':''}${g.owned?'':' dc-not-owned'}" ${tileClick} title="${esc(cardName)}${g.quantity>1?` (×${g.quantity})`:''}${g.owned?'':' — nicht in Sammlung'}">
+  const badge=claimBadgeText(g.claim);
+  return`<div class="dc-card-tile${isSelected?' selected':''}${claimRowClass(g.claim)}" ${tileClick} title="${esc(cardName)}${g.quantity>1?` (×${g.quantity})`:''}${badge?' — '+esc(claimLongText(g.claim)):''}">
     ${checkbox}
     ${removeBtn}
-    ${g.owned?'':`<div class="dc-miss-badge" title="Nicht in deiner Sammlung">fehlt</div>`}
+    ${badge?`<div class="dc-miss-badge dc-${g.claim.state}" title="${esc(claimLongText(g.claim))}">${esc(badge)}</div>`:''}
     ${img?`<img src="${img}" loading="lazy" alt="${esc(cardName)}">`:`<div class="dc-tile-noimg">🃏</div>`}
     ${g.quantity>1?`<div class="dc-tile-qty">×${g.quantity}</div>`:''}
   </div>`;
@@ -407,11 +412,12 @@ function deckCardRow(g){
   const dcIdsCsv=g.dcIds.join(',');
   const rowClick=`onclick="openDeckCardModal('${dcIdsCsv}')"`;
   const checkbox=deckEditMode?`<div class="dc-row-checkbox" onclick="event.stopPropagation();toggleDeckEditGroup('${dcIdsCsv}')" title="Auswählen">${isSelected?'✓':''}</div>`:'';
-  return`<div class="deck-card-row${isSelected?' selected':''}${g.owned?'':' dc-not-owned'}" ${rowClick} title="${esc(cardName)}">
+  const badge=claimBadgeText(g.claim);
+  return`<div class="deck-card-row${isSelected?' selected':''}${claimRowClass(g.claim)}" ${rowClick} title="${esc(cardName)}${badge?' — '+esc(claimLongText(g.claim)):''}">
     ${checkbox}
     ${img?`<img class="dc-img" src="${img}" loading="lazy" alt="${esc(cardName)}">`:`<div class="dc-img" style="display:flex;align-items:center;justify-content:center;font-size:1.2rem">🃏</div>`}
     <div style="flex:1;min-width:0">
-      <div class="dc-name">${esc(cardName)}${g.owned?'':`<span class="dc-miss-tag">fehlt</span>`}</div>
+      <div class="dc-name">${esc(cardName)}${badge?`<span class="dc-miss-tag dc-${g.claim.state}">${esc(badge)}</span>`:''}</div>
       <div class="dc-sub">${card?esc(card.set_code)+(card.collector_number?' #'+esc(card.collector_number):''):''} ${card?.foil==='foil'?'· ✦ Foil':''}${g.dcIds.length>1?` · ${g.dcIds.length} Druckungen`:''}</div>
     </div>
     <span class="dc-qty">×${g.quantity}</span>
@@ -756,11 +762,12 @@ async function moveToNewCategory(){
 async function performCategoryMove(dcIds,categoryToSave){
   let success=0,fail=0;
   for(const dcId of dcIds){
-    const{error}=await _sb.from('deck_cards').update({category:categoryToSave}).eq('id',dcId);
+    const dc=currentDeckCards.find(c=>c.id===dcId);
+    const patch={category:categoryToSave,...claimResetPatch(dc,categoryToSave)};
+    const{error}=await _sb.from('deck_cards').update(patch).eq('id',dcId);
     if(error){fail++;continue;}
     success++;
-    const dc=currentDeckCards.find(c=>c.id===dcId);
-    if(dc)dc.category=categoryToSave;
+    if(dc)Object.assign(dc,patch);
   }
   // Edit-Selektion zurücksetzen, falls von dort verschoben wurde
   deckEditSelected.clear();
@@ -1035,6 +1042,10 @@ async function addToDeckDenorm(deckId,cardData,category,quantity){
       '.dc-card-tile.dc-not-owned img{outline:1px dashed var(--border2);outline-offset:-3px;}',
       ".dc-miss-badge{position:absolute;top:4px;left:4px;z-index:3;background:var(--red);color:#fff;font-family:'Cinzel',serif;font-size:0.55rem;letter-spacing:0.06em;padding:0.1rem 0.35rem;border-radius:4px;box-shadow:0 2px 6px rgba(0,0,0,0.5);}",
       '.deck-card-row.dc-not-owned{opacity:0.72;}',
+      // Karte steckt in einem anderen Deck bzw. nur zum Teil hier (deck-claims.js)
+      '.dc-miss-badge{max-width:calc(100% - 8px);box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '.dc-miss-tag{max-width:100%;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '.dc-miss-badge.dc-elsewhere,.dc-miss-badge.dc-partial,.dc-miss-tag.dc-elsewhere,.dc-miss-tag.dc-partial{background:var(--gold);color:#0a0800;}',
       ".dc-miss-tag{display:inline-block;margin-left:0.5rem;background:var(--red);color:#fff;font-family:'Cinzel',serif;font-size:0.55rem;letter-spacing:0.05em;padding:0.05rem 0.35rem;border-radius:4px;vertical-align:middle;}",
       '.dxm-list{max-height:34vh;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:0.3rem 0.7rem;margin:0.6rem 0;}',
       '.dxm-row{display:flex;justify-content:space-between;gap:0.6rem;padding:0.3rem 0;border-bottom:1px solid var(--border);font-family:\'EB Garamond\',serif;color:var(--text);}',
@@ -1067,7 +1078,7 @@ async function addToDeckDenorm(deckId,cardData,category,quantity){
     const b=document.createElement('button');
     b.id='dxAllMissingBtn';b.className='back-btn';b.type='button';
     b.textContent='✦ Fehlende Karten';
-    b.title='Alle Karten aus deinen Decks, die du nicht besitzt';
+    b.title='Alle Karten, die dir fehlen, um alle Decks gleichzeitig zu spielen';
     b.style.marginLeft='0.5rem';
     b.addEventListener('click',function(){ openMissingModal(null); });
     hdr.appendChild(b);
@@ -1089,22 +1100,41 @@ async function openMissingModal(deckId){
     dcs=(deckId===activeDeckId&&currentDeckCards.length)?currentDeckCards:await loadDeckCards(deckId);
   }else{
     titleEl.textContent='FEHLENDE KARTEN · ALLE DECKS';
-    const{data}=await _sb.from('deck_cards').select('*');
+    const{data}=await fetchAllRows('deck_cards');
     dcs=data||[];
+    if(data)allDeckRows=data;
   }
 
+  // Zuordnung: ein Exemplar zählt nur für ein Deck (deck-claims.js).
+  // Pro Deck getrennt nach „fehlt wirklich" (miss) und „steckt in einem
+  // anderen Deck" (moveMap); über alle Decks zählt jedes nicht gedeckte Exemplar.
+  const claims=buildDeckClaims();
   const ownedMap=buildOwnedNameMap();
+  const moveMap={},seen=new Set();
   // Maybeboard-Karten getrennt sammeln: Sie gehören nicht zum Deck und
   // landen deshalb nicht in Text, Download und Wunschliste.
   const miss={},maybeMiss={};
   for(const dc of dcs){
     const name=resolveDeckCard(dc).name;
     if(!name||name==='Unbekannt')continue;
-    if((ownedMap.get(name.toLowerCase().trim())||0)>0)continue; // besitzt du → nicht fehlend
-    const key=name.toLowerCase().trim();
-    const target=isMaybeCat(dc.category)?maybeMiss:miss;
-    if(!target[key])target[key]={name:name,qty:0};
-    target[key].qty+=(dc.quantity||1);
+    const key=claimKey(name);
+    if(isMaybeCat(dc.category)){
+      if((ownedMap.get(key)||0)>0)continue;   // besitzt du → nicht fehlend
+      if(!maybeMiss[key])maybeMiss[key]={name,qty:0};
+      maybeMiss[key].qty+=(dc.quantity||1);
+      continue;
+    }
+    // Der Stand gilt für alle Zeilen der Karte im Deck → nur einmal zählen
+    const seenKey=dc.deck_id+'|'+key;
+    if(seen.has(seenKey))continue;
+    seen.add(seenKey);
+    const st=deckClaimStatus(claims,dc.deck_id,name);
+    const lack=deckId?st.buy:st.need-st.got;
+    if(lack>0){
+      if(!miss[key])miss[key]={name,qty:0};
+      miss[key].qty+=lack;
+    }
+    if(deckId&&st.move>0)moveMap[key]={name,qty:st.move,where:claimHoldersText(st)};
   }
   const byName=(a,b)=>a.name.localeCompare(b.name);
   const list=Object.values(miss).sort(byName);
@@ -1116,8 +1146,14 @@ async function openMissingModal(deckId){
       <div class="dxm-list dxm-maybe">${maybeList.map(rowHtml).join('')}</div>`
     :'';
 
+  const moveList=Object.values(moveMap).sort(byName);
+  const moveHtml=moveList.length
+    ?`<div style="color:var(--text2);font-size:0.9rem;margin-top:0.8rem">🔁 ${moveList.length} Karte${moveList.length===1?'':'n'} besitzt du, ${moveList.length===1?'sie steckt':'sie stecken'} aber in einem anderen Deck:</div>
+      <div class="dxm-list">${moveList.map(m=>`<div class="dxm-row"><span>${esc(m.name)} <span style="color:var(--text3);font-size:0.85rem">in ${esc(m.where)}</span></span><span class="dxm-qty">×${m.qty}</span></div>`).join('')}</div>`
+    :'';
+
   if(!list.length){
-    body.innerHTML='<div class="dxm-empty">🎉 Dir fehlt keine Karte — alles ist in deiner Sammlung.</div>'+maybeHtml;
+    body.innerHTML=`<div class="dxm-empty">🎉 ${moveList.length?'Du musst nichts nachkaufen.':'Dir fehlt keine Karte — alles ist in deiner Sammlung.'}</div>`+moveHtml+maybeHtml;
     return;
   }
 
@@ -1125,8 +1161,9 @@ async function openMissingModal(deckId){
   const textValue=list.map(m=>m.qty+' '+m.name).join('\n');
 
   body.innerHTML=`
-    <div style="color:var(--text2);font-size:0.9rem;margin-bottom:0.2rem">${list.length} Karte${list.length===1?'':'n'}, die du nicht besitzt:</div>
+    <div style="color:var(--text2);font-size:0.9rem;margin-bottom:0.2rem">${list.length} Karte${list.length===1?'':'n'}, ${deckId?'die in deiner Sammlung '+(list.length===1?'fehlt':'fehlen'):'die du brauchst, um alle Decks gleichzeitig zu spielen'}:</div>
     <div class="dxm-list">${rowsHtml}</div>
+    ${moveHtml}
     ${maybeHtml}
     <label style="font-size:0.65rem;color:var(--text3);font-family:'Cinzel',serif;letter-spacing:0.1em">ALS TEXT (KOPIERBAR)</label>
     <textarea class="dxm-text" id="missingText" readonly>${esc(textValue)}</textarea>
@@ -1225,8 +1262,10 @@ async function addInlineCard(name,cat,qty,exact){
   _dcaRefocusCat=cat||'';                       // nach Render wieder hierhin fokussieren
   currentDeckCards=await loadDeckCards(activeDeckId);
   renderDeckDetail(allDecks.find(d=>d.id===activeDeckId));
-  const owned=ownedQtyByName(c.name)>0;
-  toastSuccess((qty>1?qty+'× ':'')+c.name+(owned?'':' (fehlt)'));
+  // Maybeboard belegt keine Karten → dort nur melden, ob sie in der Sammlung fehlt
+  const st=isMaybeCat(cat)?{state:ownedQtyByName(c.name)>0?'ok':'missing',holders:[]}:deckClaimStatus(buildDeckClaims(),activeDeckId,c.name);
+  const badge=claimBadgeText(st);
+  toastSuccess((qty>1?qty+'× ':'')+c.name+(badge?` (${st.state==='elsewhere'?'steckt ':''}${badge})`:''));
 }
 
 // Delegierte Listener — einmalig auf dem (persistenten) Deck-Detail-Container.
@@ -1273,7 +1312,10 @@ function openDeckCardModal(dcIdsCsv){
   const rep=rows[0];
   const card=resolveDeckCard(rep);
   const totalQty=rows.reduce((s,r)=>s+(r.quantity||1),0);
-  const owned=ownedQtyByName(card.name)>0;
+  // Nur Maybeboard-Zeilen ausgewählt? Dann zählt nur der Besitz, nichts wird zugeordnet
+  const st=rows.every(r=>isMaybeCat(r.category))
+    ?{state:ownedQtyByName(card.name)>0?'ok':'missing',holders:[],move:0}
+    :deckClaimStatus(buildDeckClaims(),rep.deck_id,card.name);
   const img=iUrl(card);
   const cats=[...new Set(currentDeckCards.map(dc=>dc.category).filter(Boolean))];
   const defs=[...DEFAULT_CAT_ORDER,MAYBEBOARD];
@@ -1285,7 +1327,8 @@ function openDeckCardModal(dcIdsCsv){
       <div class="dcm-controls">
         <div class="dcm-name">${esc(card.name)}</div>
         <div class="dcm-meta">${esc(card.set_code||'')}${card.collector_number?' #'+esc(card.collector_number):''}</div>
-        <div class="dcm-own ${owned?'is-owned':'is-missing'}">${owned?'✓ In deiner Sammlung':'✦ Nicht in Sammlung — fehlt'}</div>
+        <div class="dcm-own ${st.state==='ok'?'is-owned':st.state==='missing'?'is-missing':'is-elsewhere'}">${st.state==='ok'?'✓':st.state==='missing'?'✦':'🔁'} ${esc(claimLongText(st))}</div>
+        ${st.move>0?`<button type="button" class="btn dcm-claim" id="dcmClaimBtn" onclick="claimFromDeckCardModal(this)" title="Karte diesem Deck zuordnen – im anderen Deck gilt sie dann als vergeben">⇤ Hierher holen</button>`:''}
         <div class="form-field"><label>ANZAHL</label>
           <div class="dcm-qty-row">
             <button type="button" class="dcm-step" onclick="dcmStep(-1)">−</button>
@@ -1307,6 +1350,22 @@ function openDeckCardModal(dcIdsCsv){
     </div>`;
   document.getElementById('deckCardModal').classList.add('open');
 }
+// „Hierher holen" im Kartenfenster; schon geänderte, aber noch nicht
+// gespeicherte Eingaben (Anzahl, Kategorie) bleiben dabei stehen.
+async function claimFromDeckCardModal(btn){
+  const ids=_dcmIds.slice();
+  const rep=currentDeckCards.find(d=>d.id===ids[0]);
+  if(!rep)return;
+  setBusy(btn,true,'Speichere…');
+  const ok=await claimCardForDeck(resolveDeckCard(rep).name);
+  if(!ok){setBusy(btn,false);return;}
+  // Fenster inzwischen geschlossen oder andere Karte offen? Dann nichts neu zeichnen
+  if(!document.getElementById('deckCardModal').classList.contains('open')||_dcmIds.join()!==ids.join())return;
+  const qty=document.getElementById('dcmQty').value,cat=document.getElementById('dcmCat').value;
+  openDeckCardModal(ids.join(','));
+  document.getElementById('dcmQty').value=qty;
+  document.getElementById('dcmCat').value=cat;
+}
 function dcmStep(d){
   const i=document.getElementById('dcmQty');
   i.value=Math.min(99,Math.max(1,(parseInt(i.value,10)||1)+d));
@@ -1318,7 +1377,7 @@ async function saveDeckCardModal(){
   const newCat=(document.getElementById('dcmCat').value||'').trim()||null;
   const repId=ids[0];
   const rep=currentDeckCards.find(d=>d.id===repId);
-  const patch={quantity:newQty,category:newCat};
+  const patch={quantity:newQty,category:newCat,...claimResetPatch(rep,newCat)};
   // Alt-Zeile (nur card_id, falls die Umstellung abgelehnt wurde) beim Speichern mit umstellen
   if(rep&&!rep.card_name&&rep.card_id){
     Object.assign(patch,deckCardFieldsFromCard(resolveDeckCard(rep)),{card_id:null});
@@ -1356,6 +1415,8 @@ async function saveDeckCardModal(){
       '.dcm-own{font-size:0.82rem;margin-bottom:0.7rem;}',
       '.dcm-own.is-owned{color:var(--green);}',
       '.dcm-own.is-missing{color:var(--red);}',
+      '.dcm-own.is-elsewhere{color:var(--gold2);}',
+      '.dcm-claim{margin:0 0 0.8rem;}',
       '.dcm-qty-row{display:flex;gap:0.4rem;align-items:center;}',
       '.dcm-qty-row input{width:70px;text-align:center;}',
       ".dcm-step{width:34px;height:34px;background:var(--surface3);border:1px solid var(--border2);color:var(--gold2);border-radius:6px;font-size:1.05rem;cursor:pointer;}",
