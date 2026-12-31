@@ -43,14 +43,19 @@ async function parseCSV(text){
   };
 
   // Phase 1 — CSV-Zeilen parsen
+  // Zeilen ohne Kartennamen (z.B. nur Kommas) überspringen — sonst entstünde
+  // daraus ein leerer Eintrag in der Sammlung
   const csvCards=[];
+  let skipped=0;
   for(let i=1;i<lines.length;i++){
     if(!lines[i].trim())continue;
     const cells=csvLine(lines[i]);
     const g=k=>{const idx=ci(k);return idx>=0?(cells[idx]||'').trim():'';};
+    if(!g('name')){skipped++;continue;}
     csvCards.push({id:crypto.randomUUID(),user_id:currentUser.id,name:g('name'),set_code:g('set_code').toUpperCase(),set_name:g('set_name'),collector_number:g('collector_number'),foil:g('foil').toLowerCase(),rarity:g('rarity').toLowerCase(),quantity:parseInt(g('quantity'))||1,manabox_id:g('manabox_id'),scryfall_id:g('scryfall_id'),purchase_price:normalizePrice(g('purchase_price')),currency:g('currency')||'EUR',misprint:g('misprint').toLowerCase()==='true',altered:g('altered').toLowerCase()==='true',condition:g('condition').toLowerCase(),language:g('language')});
   }
-  if(!csvCards.length){showToast('Keine Karten in der CSV gefunden.');return;}
+  const skippedText=skipped?`${skipped} ${skipped===1?'Zeile':'Zeilen'} ohne Kartennamen übersprungen`:'';
+  if(!csvCards.length){showToast('Keine Karten in der CSV gefunden.'+(skippedText?` (${skippedText})`:''));return;}
 
   // Phase 1b — Set-Namen aus Lookup ergänzen, falls in CSV nicht gesetzt
   for(const c of csvCards){
@@ -145,6 +150,7 @@ async function parseCSV(text){
   if(added)parts.push(`${added} neu`);
   if(updated)parts.push(`${updated} aktualisiert`);
   if(dedupedCount)parts.push(`${dedupedCount} CSV-Duplikate zusammengefasst`);
+  if(skippedText)parts.push(skippedText);
   showToast(parts.length?`✓ Import: ${parts.join(', ')}`:'ℹ Keine Änderungen — alles war schon in der Sammlung');
 }
 
