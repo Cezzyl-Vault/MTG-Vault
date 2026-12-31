@@ -117,6 +117,9 @@ function loadCachedLivePrices(){
   }catch(e){/* kaputter Cache → neu laden */}
 }
 
+// Schon beim Start einlesen, damit das erste Zeichnen der Sammlung die Preise kennt
+loadCachedLivePrices();
+
 // Lädt die Preise neu, wenn sie älter als 24 h sind, Karten fehlen oder force.
 // Gibt true zurück, wenn neue Preise geladen wurden.
 async function refreshLivePrices(force=false){
@@ -157,9 +160,9 @@ async function refreshLivePricesInBackground(){
     const changed=await refreshLivePrices();
     // Offene Statistik mit den neuen Preisen neu zeichnen
     if(changed&&document.getElementById('view-stats')?.classList.contains('active'))renderStats();
-    // Sammlung nach Wert sortiert → mit den Preisen neu ordnen (auch wenn sie
-    // nur aus dem 24-h-Zwischenspeicher kamen und beim ersten Zeichnen fehlten)
-    if(typeof collSort!=='undefined'&&collSort==='value'&&typeof applyFilters==='function'&&allCards.length)applyFilters();
+    // Sammlung neu zeichnen: Sortierung nach Wert und die gezeigte Variante
+    // (pickCover) hängen von den Preisen ab
+    if(changed&&allCards.length)applyFilters();
   }catch(e){console.warn('[Preise] Laden fehlgeschlagen:',e);}
 }
 
@@ -170,6 +173,7 @@ async function forceRefreshLivePrices(btn){
     if(await refreshLivePrices(true))toastSuccess('Aktuelle Preise geladen');
     else toastError('Scryfall hat keine Preise geliefert.');
     renderStats();
+    if(allCards.length)applyFilters();
   }finally{setBusy(btn,false);}
 }
 

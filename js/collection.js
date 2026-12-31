@@ -19,10 +19,61 @@ function populateSets(){
 // Aktuell gefilterte Groups (jede Group hat: name, cards[], representative, totalQty, totalValue)
 let filteredGroups = [];
 
+// Einzelpreis einer Variante: aktueller Marktpreis (Scryfall), sonst Kaufpreis
+function variantPrice(v){
+  const now=typeof livePriceOf==='function'?livePriceOf(v):null;
+  return now!=null?now:parsePrice(v.purchase_price);
+}
+
+// ── Welche Variante erscheint als Bild? ──
+//   1. Set-Filter aktiv: nur Varianten aus diesem Set kommen in Frage
+//   2. vom Nutzer gewählt („Als Bild zeigen" → cards.is_cover, supabase/card_cover.sql)
+//   3. sonst die wertvollste Variante (Einzelpreis), bei Gleichstand die älteste Edition
+function pickCover(variants,activeSetFilter){
+  const inSet=activeSetFilter?variants.filter(v=>v.set_code===activeSetFilter):[];
+  const list=inSet.length?inSet:variants;
+  const chosen=list.find(v=>v.is_cover);
+  if(chosen||list.length===1)return chosen||list[0];
+  return[...list].sort((a,b)=>
+    (variantPrice(b)-variantPrice(a))
+    ||(setReleasedAt(a.set_code)||'9999').localeCompare(setReleasedAt(b.set_code)||'9999')   // unbekanntes Datum ans Ende
+    ||(a.set_code||'').localeCompare(b.set_code||'')
+    ||(a.collector_number||'').localeCompare(b.collector_number||'','de',{numeric:true})
+  )[0];
+}
+
+// „Als Bild zeigen" im Karten-Fenster. Nochmal auf die gewählte Variante
+// getippt → Wahl aufheben, dann entscheidet wieder der Wert.
+async function toggleCover(cardId,btn){
+  const card=allCards.find(c=>c.id===cardId);
+  if(!card)return;
+  const key=(card.name||'').toLowerCase();
+  const on=!card.is_cover;
+  const old=allCards.filter(c=>(c.name||'').toLowerCase()===key&&c.is_cover);
+  setBusy(btn,true,'…');
+  setSyncing('syncing');
+  // Erst die alte Wahl aufheben, dann die neue setzen — bricht es dazwischen
+  // ab, gilt einfach wieder die Automatik
+  let error=null;
+  if(old.length){
+    ({error}=await _sb.from('cards').update({is_cover:null}).in('id',old.map(c=>c.id)));
+    if(!error)old.forEach(c=>{c.is_cover=null;});
+  }
+  if(!error&&on){
+    ({error}=await _sb.from('cards').update({is_cover:true}).eq('id',cardId));
+    if(!error)card.is_cover=true;
+  }
+  setBusy(btn,false);
+  if(error){setSyncing('error');toastError('Bildauswahl nicht gespeichert: '+error.message);}
+  else{setSyncing('ok');toastSuccess(on?'Diese Variante wird jetzt als Bild gezeigt':'Bild wird wieder automatisch gewählt (wertvollste Variante)');}
+  applyFilters();
+  if(document.getElementById('cardModal').classList.contains('open'))openCardModal(card.name);
+}
+
 // Hilfsfunktion: Gruppiert eine Liste von Karten nach Namen.
 // Rückgabe: Array von { name, cards, representative, totalQty, totalValue }
 //   - representative: die Variante, deren Bild/Daten in der Übersicht gezeigt wird
-//   - bestimmt durch: ÄLTESTE Edition (Default), oder PASSENDE Variante wenn Set-Filter aktiv
+//     (Auswahl siehe pickCover)
 function buildGroups(cards, activeSetFilter){
   const byName={};
   for(const c of cards){
@@ -36,22 +87,7 @@ function buildGroups(cards, activeSetFilter){
     const variants=byName[key];
 
     // Repräsentative Variante wählen
-    let representative;
-    if(activeSetFilter){
-      // Set-Filter aktiv: bevorzuge eine Variante aus genau diesem Set
-      representative=variants.find(v=>v.set_code===activeSetFilter)||variants[0];
-    }else{
-      // Default: älteste Edition (über setReleasedAt aus sets.js)
-      representative=[...variants].sort((a,b)=>{
-        const da=setReleasedAt(a.set_code);
-        const db=setReleasedAt(b.set_code);
-        // Karten mit unbekanntem Datum ans Ende
-        if(!da&&!db)return(a.set_code||'').localeCompare(b.set_code||'');
-        if(!da)return 1;
-        if(!db)return -1;
-        return da.localeCompare(db); // ältestes Datum zuerst
-      })[0];
-    }
+    const representative=pickCover(variants,activeSetFilter);
 
     const totalQty=variants.reduce((s,v)=>s+(v.quantity||1),0);
     const totalValue=variants.reduce((s,v)=>s+(parsePrice(v.purchase_price)*(v.quantity||1)),0);
@@ -408,8 +444,8 @@ function listHTML(g){
 // ══════════════════════════════════════════════════════════
 //
 //  Das Modal nimmt jetzt einen NAMEN entgegen (nicht mehr eine ID).
-//  Es zeigt links die repräsentative Karte (älteste Edition oder
-//  gefilterte Variante) und rechts eine Liste aller Varianten mit
+//  Es zeigt links die repräsentative Karte (siehe pickCover)
+//  und rechts eine Liste aller Varianten mit
 //  ihren individuellen Eigenschaften (Set, Zustand, Foil, Sprache, Preis).
 //  Bearbeiten und Löschen geht jetzt PRO Variante.
 function openCardModal(name){
@@ -418,19 +454,7 @@ function openCardModal(name){
 
   // Repräsentative Variante: berücksichtigt aktuell aktiven Set-Filter
   const activeSet=document.getElementById('filterSet').value;
-  let representative;
-  if(activeSet){
-    representative=variants.find(v=>v.set_code===activeSet)||variants[0];
-  }else{
-    representative=[...variants].sort((a,b)=>{
-      const da=setReleasedAt(a.set_code);
-      const db=setReleasedAt(b.set_code);
-      if(!da&&!db)return(a.set_code||'').localeCompare(b.set_code||'');
-      if(!da)return 1;
-      if(!db)return -1;
-      return da.localeCompare(db);
-    })[0];
-  }
+  const representative=pickCover(variants,activeSet);
 
   editingCardId=representative.id;
   const c=representative;
@@ -456,6 +480,10 @@ function openCardModal(name){
       ?`<span class="variant-now" title="Aktueller Marktpreis (Scryfall)">jetzt ${now.toFixed(2)} €${delta?` <span class="price-delta ${delta.cls}">${delta.text}</span>`:''}</span>`
       :'';
     let actionButtons='';
+    // Bildauswahl nur bei mehreren Varianten; offline ist die Sammlung nur lesbar
+    if(variants.length>1&&!(typeof offlineMode!=='undefined'&&offlineMode)){
+      actionButtons+=`<button class="icon-btn cover-btn${v.is_cover?' active':''}" onclick="event.stopPropagation();toggleCover('${v.id}',this)" title="${v.is_cover?'Auswahl aufheben – dann erscheint wieder die wertvollste Variante':'Diese Variante in der Sammlung als Bild zeigen'}">${v.is_cover?'✓ Bild gewählt':'🖼 Als Bild'}</button>`;
+    }
     if(allDecks.length>0){
       actionButtons+=`<button class="icon-btn deck-add-btn" onclick="event.stopPropagation();openAddVariantToDeckModal('${v.id}')" title="Diese Variante zu einem Deck hinzufügen">+ Deck</button>`;
     }
@@ -464,7 +492,7 @@ function openCardModal(name){
       <button class="icon-btn danger" onclick="event.stopPropagation();deleteCard('${v.id}')" title="Variante aus Sammlung löschen">🗑</button>
     `;
 
-    return`<div class="variant-row">
+    return`<div class="variant-row${variants.length>1&&v.id===c.id?' is-shown':''}">
       <div class="variant-info">
         <div class="variant-set">
           <strong>${esc(v.set_name||v.set_code)}</strong>
@@ -499,7 +527,7 @@ function openCardModal(name){
     </div>
     <div class="modal-detail">
       <div class="modal-title">${esc(c.name)}</div>
-      <div class="modal-set">${esc(c.set_name||c.set_code)}${variants.length>1?' (älteste Variante angezeigt)':''}</div>
+      <div class="modal-set">${esc(c.set_name||c.set_code)}${c.collector_number?' #'+esc(c.collector_number):''}${variants.length>1?(c.is_cover?' (von dir gewählt)':' (wertvollste Variante)'):''}</div>
       ${variantsBlock}
 
       ${allDecks.length>0?`<div class="deck-usage" id="cardDeckUsage" data-name="${esc(c.name)}">

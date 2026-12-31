@@ -115,6 +115,10 @@ details summary{outline:none;}
   border-radius:6px;font-size:0.85rem;
 }
 .variant-row:hover{border-color:var(--gold-dim);}
+/* Variante, die in der Sammlung als Bild erscheint (pickCover in collection.js) */
+.variant-row.is-shown{border-left:3px solid var(--gold);}
+.icon-btn.cover-btn,.icon-btn.deck-add-btn{width:auto;padding:0 0.6rem;white-space:nowrap;}
+.icon-btn.cover-btn.active{border-color:var(--gold);color:var(--gold);}
 
 .variant-info{
   display:flex;align-items:center;gap:0.7rem;

@@ -11,7 +11,7 @@
 //    setMap = { "lea": {name:"Limited Edition Alpha", released_at:"1993-08-05"}, ... }
 //
 //  Verwendet wird das in:
-//    - collection.js: "älteste Edition" zuerst zeigen bei zusammengefassten Karten
+//    - collection.js: bei gleich wertvollen Varianten die älteste Edition als Bild zeigen
 //    - csv-import.js: Set-Namen automatisch ergänzen, falls in CSV fehlt
 
 const SETS_CACHE_KEY = 'mtgvault_sets_v1';

@@ -17,7 +17,7 @@ dem eigenen PC (Postgres + PostgREST als Windows-Dienste), erreichbar über Tail
 **Sammlung**
 - **Volltextsuche**: Das Suchfeld durchsucht Name, Set, Kartentyp und Kartentext (Oracle-Text). Mehrere Wörter müssen alle vorkommen, egal wo – „draw creature" findet Kreaturen, die Karten ziehen (`cardMatchesText` in `js/collection.js`). Der Kartentext braucht die Spalte `oracle_text` (`supabase/oracle_text.sql` einmalig ausführen); für vorhandene Karten lädt ihn das Banner „Jetzt anreichern" nach
 - Erweiterte Filter: Manawert (Pills 0–5+), Farben (Mana-Symbole WUBRG + ◇), Kartentyp, Foil, Set, Zustand, Seltenheit
-- Karten-Gruppierung: gleiche Namen werden zu einem Tile zusammengefasst
+- Karten-Gruppierung: gleiche Namen werden zu einem Tile zusammengefasst. Als Bild erscheint die wertvollste Variante (Marktpreis, sonst Kaufpreis; bei Gleichstand die älteste Edition). „🖼 Als Bild" im Karten-Fenster legt eine andere fest, nochmal tippen hebt die Wahl auf (`pickCover` in `js/collection.js`, Spalte `is_cover`)
 - **Sortierung nach Farbe**: Abschnitte Weiß, Blau, Schwarz, Rot, Grün, Mehrfarbig, Farblos & Artefakte, Länder (jeweils mit Anzahl), darin alphabetisch — in Kachel- und Listenansicht. Länder = Vorderseite ist ein Land (auch Artefakt-Länder); doppelseitige Karten zählen nach ihrer Farbidentität. Nicht angereicherte Karten stehen unter „Ohne Kartendaten" (`colorCategory` in `js/collection.js`)
 - Stats-Bar mit Einträge/Karten/Wert
 - Klick auf Karte → Modal mit allen Varianten als Tabelle
@@ -108,6 +108,7 @@ MTG-Vault/
 ├── supabase/oracle_text.sql      SQL für die Spalte Kartentext (Volltextsuche, einmalig ausführen)
 ├── supabase/deck_history.sql     SQL für die Tabelle der Deck-Versionen (einmalig ausführen)
 ├── supabase/deck_claim.sql       SQL für die Zuordnung Karte → Deck (einmalig ausführen)
+├── supabase/card_cover.sql       SQL für die Bildauswahl pro Karte (einmalig ausführen)
 ├── supabase/deck_share.sql       SQL für Teilen-Links (Spalte share_token + get_shared_deck)
 ├── local-db/                     Datenbank auf dem PC (Skripte) – siehe unten
 ├── icons/                        App-Icons (192/512, maskable, Apple, Favicon)
@@ -325,6 +326,7 @@ Sammlung an, sie von Scryfall nachzuladen. Aktuelle Tabellen:
 cards          standardfelder + mana_value, colors[], type_line,
                 color_identity[], legal_commander,
                 oracle_text (anlegen: supabase/oracle_text.sql)
+                is_cover (als Bild gewählte Variante; anlegen: supabase/card_cover.sql)
 decks          standardfelder + category_order[],
                 share_token (uuid, nur bei geteilten Decks; anlegen: supabase/deck_share.sql)
 deck_cards     deck_id, card_id (nullable!), category, quantity
