@@ -19,6 +19,7 @@ dem eigenen PC (Postgres + PostgREST als Windows-Dienste), erreichbar über Tail
 - Erweiterte Filter: Manawert (Pills 0–5+), Farben (Mana-Symbole WUBRG + ◇), Kartentyp, Foil, Set, Zustand, Seltenheit
 - Karten-Gruppierung: gleiche Namen werden zu einem Tile zusammengefasst. Als Bild erscheint die wertvollste Variante (Marktpreis, sonst Kaufpreis; bei Gleichstand die älteste Edition). „🖼 Als Bild" im Karten-Fenster legt eine andere fest, nochmal tippen hebt die Wahl auf (`pickCover` in `js/collection.js`, Spalte `is_cover`)
 - **Sortierung nach Farbe**: Abschnitte Weiß, Blau, Schwarz, Rot, Grün, Mehrfarbig, Farblos & Artefakte, Länder (jeweils mit Anzahl), darin alphabetisch — in Kachel- und Listenansicht. Länder = Vorderseite ist ein Land (auch Artefakt-Länder); doppelseitige Karten zählen nach ihrer Farbidentität. Nicht angereicherte Karten stehen unter „Ohne Kartendaten" (`colorCategory` in `js/collection.js`)
+- **Weitere Sortierungen**: Auswahlfeld „Sortieren" neben der Suche – Farbe (Standard), Wert, Name, Neueste zuerst. „Wert" ordnet nach dem Preis **einer** Karte (wertvollste Variante; Marktpreis, sonst Kaufpreis), die Anzahl zählt nicht mit
 - Stats-Bar mit Einträge/Karten/Wert
 - Klick auf Karte → Modal mit allen Varianten als Tabelle
 - **Pro Variante einen "+ Deck"-Button**: jede einzelne Druckung kann gezielt zu einem Deck hinzugefügt werden (mit Mengen-Eingabe)

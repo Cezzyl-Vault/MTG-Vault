@@ -167,24 +167,20 @@ function setCollSort(mode){
   applyFilters();
 }
 
-// Wert einer Gruppe für die Sortierung: pro Variante der aktuelle Marktpreis
-// (Scryfall, price-tracking.js), sonst der Kaufpreis — jeweils × Anzahl.
-// marketOnly=true, wenn jede Variante einen Marktpreis hat.
+// Wert einer Gruppe für die Sortierung: Preis EINER Karte, und zwar der
+// wertvollsten Variante. Die Anzahl zählt bewusst nicht mit, sonst stünden
+// z.B. 96 Mountains vor einer einzelnen teuren Karte.
+// market=true, wenn der Preis ein Marktpreis ist (sonst Kaufpreis).
 function groupSortValue(g){
-  let sum=0,marketOnly=true;
-  for(const v of g.cards){
-    const now=typeof livePriceOf==='function'?livePriceOf(v):null;
-    if(now==null)marketOnly=false;
-    sum+=(now!=null?now:parsePrice(v.purchase_price))*(v.quantity||1);
-  }
-  return{sum,marketOnly};
+  const best=g.cards.reduce((a,b)=>variantPrice(b)>variantPrice(a)?b:a);
+  return{price:variantPrice(best),market:livePriceOf(best)!=null};
 }
 
 function sortGroups(groups){
   const byName=(a,b)=>(a.name||'').localeCompare(b.name||'','de');
   if(collSort==='value'){
     for(const g of groups)g.sortValue=groupSortValue(g);
-    return groups.sort((a,b)=>(b.sortValue.sum-a.sortValue.sum)||byName(a,b));
+    return groups.sort((a,b)=>(b.sortValue.price-a.sortValue.price)||byName(a,b));
   }
   if(collSort==='name')return groups.sort(byName);
   if(collSort==='newest'){
@@ -372,7 +368,7 @@ function renderCards(){
       img.src=el.dataset.src;
     });
   }else{
-    container.innerHTML='<div class="card-list"><div class="list-header"><span>NAME</span><span>SET</span><span>SELTENHEIT</span><span>VARIANTEN</span><span>FOIL</span><span>QTY</span><span>WERT</span><span>SPRACHE</span><span></span></div>'+sections.map(sec=>head(sec,'div')+sec.groups.map(g=>listHTML(g)).join('')).join('')+'</div>';
+    container.innerHTML='<div class="card-list"><div class="list-header"><span>NAME</span><span>SET</span><span>SELTENHEIT</span><span>VARIANTEN</span><span>FOIL</span><span>QTY</span><span>'+(collSort==='value'?'WERT/STK.':'WERT')+'</span><span>SPRACHE</span><span></span></div>'+sections.map(sec=>head(sec,'div')+sec.groups.map(g=>listHTML(g)).join('')).join('')+'</div>';
   }
 }
 
@@ -404,13 +400,14 @@ function gridHTML(g){
   </div>`;
 }
 
-// Wert-Hinweis für die Sortierung „Wert": Marktwert in Gold, sonst (ganz oder
-// teilweise) Kaufpreis in Grau mit Hinweis im Tooltip. Leer bei anderen Sortierungen.
+// Wert-Hinweis für die Sortierung „Wert": Preis pro Karte, Marktpreis in Gold,
+// sonst Kaufpreis in Grau mit Hinweis im Tooltip. Leer bei anderen Sortierungen.
 function sortValueHTML(g){
-  if(collSort!=='value'||!g.sortValue||!(g.sortValue.sum>0))return'';
+  if(collSort!=='value'||!g.sortValue||!(g.sortValue.price>0))return'';
   const v=g.sortValue;
-  const tip=v.marketOnly?'Aktueller Marktwert (Scryfall) × Anzahl':'Ohne Marktpreis von Scryfall – teilweise Kaufpreis';
-  return`<span class="card-value${v.marketOnly?'':' paid'}" title="${tip}">${v.sum.toFixed(2)} €</span>`;
+  const tip=(v.market?'Aktueller Marktpreis (Scryfall) pro Karte':'Kaufpreis pro Karte – kein Marktpreis von Scryfall')
+    +(g.cards.length>1?', wertvollste Variante':'');
+  return`<span class="card-value${v.market?'':' paid'}" title="${tip}">${v.price.toFixed(2)} €</span>`;
 }
 
 function listHTML(g){
